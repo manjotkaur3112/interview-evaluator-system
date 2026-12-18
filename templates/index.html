@@ -42,6 +42,12 @@
   header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
   h1 { margin: 0; font-family: var(--serif); font-size: 30px; line-height: 1.15; letter-spacing: -.01em; }
   header p { margin: 6px 0 0; color: var(--muted); max-width: 56ch; }
+  .acct { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .acct .who { display: flex; align-items: center; gap: 9px; padding: 4px 12px 4px 5px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 13.5px; }
+  .acct .av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; background: linear-gradient(135deg, #3b5bdb, var(--accent)); }
+  .acct .who small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.1; }
+  .acct .join-exam { background: linear-gradient(135deg, var(--accent), #3b5bdb); color: #fff; border: 0; font-weight: 600; text-decoration: none; }
+  h1 { background: linear-gradient(90deg, var(--ink), var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .icon-btn { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
   .icon-btn:hover { border-color: var(--accent); }
 
@@ -51,40 +57,58 @@
 
   .grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px; align-items: start; }
   @media (max-width: 920px) { .grid { grid-template-columns: 1fr; } }
-  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; box-shadow: var(--shadow); }
+  .practice-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .practice-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 0 24px; align-items: start; }
+  .practice-form .form-error, .practice-form .answer-score { grid-column: 1 / -1; }
+  .practice-question, .practice-answer { min-width: 0; }
+  @media (max-width: 700px) { .practice-form { grid-template-columns: 1fr; } .practice-form .form-error, .practice-form .answer-score { grid-column: auto; } }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 20px; box-shadow: var(--shadow); }
   .panel + .panel { margin-top: 20px; }
   h2 { margin: 0 0 14px; font-size: 17px; font-weight: 650; }
   h3 { margin: 20px 0 8px; font-size: 15px; font-weight: 650; }
 
-  .seg { display: inline-flex; background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px; padding: 3px; margin-bottom: 14px; }
-  .seg button { border: 0; background: transparent; padding: 6px 14px; border-radius: 7px; cursor: pointer; color: var(--muted); }
+  .seg { display: inline-flex; background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; padding: 3px; margin-bottom: 14px; }
+  .seg button { border: 0; background: transparent; padding: 6px 14px; border-radius: 3px; cursor: pointer; color: var(--muted); }
   .seg button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line); font-weight: 600; }
   label { display: block; font-size: 14px; font-weight: 600; margin: 14px 0 6px; }
   label small { font-weight: 400; color: var(--muted); }
-  select, textarea, input[type="text"] { width: 100%; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
+  select, textarea, input[type="text"] { width: 100%; background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; padding: 9px 11px; }
   textarea { resize: vertical; min-height: 170px; line-height: 1.5; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   @media (max-width: 520px) { .row { grid-template-columns: 1fr; } }
 
-  .q-card { margin-top: 14px; padding: 14px 16px; background: var(--surface-2); border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; }
+  .q-card { margin-top: 14px; padding: 14px 16px; background: var(--surface-2); border-left: 3px solid var(--accent); border-radius: 0 4px 4px 0; }
   .q-card p { margin: 0; font-family: var(--serif); font-size: 18px; line-height: 1.4; }
   .tags { margin-top: 8px; display: flex; gap: 6px; color: var(--muted); font-size: 13px; }
+  .hl { padding: 1px 4px; border-radius: 5px; font-weight: 600; }
+  .hl.expected { background: var(--good-bg); color: var(--good); } .hl.entity { background: #e6ecfb; color: #3b5bdb; }
+  .hl.term { background: #f1e8fb; color: #7c3aed; } .hl.hedge { background: var(--warn-bg); color: var(--warn); }
+  .hl.filler { background: var(--bad-bg); color: var(--bad); } .hl.grammar { background: transparent; color: var(--bad); text-decoration: underline wavy; }
+  .answer-box { white-space: pre-wrap; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); line-height: 1.8; }
+  .legend { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; font-size: 12.5px; }
+  .smap { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .smap li { display: grid; grid-template-columns: minmax(120px, 34%) 1fr; gap: 12px; align-items: start; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 14px; }
+  .smap .lab { font-weight: 650; color: var(--accent); } .smap .lab.none { color: var(--muted); font-weight: 500; }
+  @media (max-width: 620px) { .smap li { grid-template-columns: 1fr; } }
   .tag { border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; background: var(--surface); }
   .next-reason { margin: 8px 0 0; font-size: 13px; color: var(--accent); }
 
   .answer-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 14px 0 6px; }
   .answer-bar label { margin: 0; }
-  .mic { border: 1px solid var(--line); background: var(--surface-2); border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer; }
+  .mic { border: 1px solid var(--line); background: var(--surface-2); border-radius: 4px; padding: 4px 12px; font-size: 13px; cursor: pointer; }
   .mic.live { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
   .counter { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-top: 6px; }
   .btns { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-top: 14px; }
-  .primary, .secondary { border-radius: 9px; padding: 11px 16px; font-weight: 650; cursor: pointer; }
+  .primary, .secondary { border-radius: 4px; padding: 11px 16px; font-weight: 650; cursor: pointer; }
   .primary { background: var(--accent); color: var(--accent-ink); border: 0; }
   .primary:hover { filter: brightness(1.06); }
   .primary:disabled { opacity: .6; cursor: progress; }
   .secondary { background: var(--surface); border: 1px solid var(--line); }
   .secondary:hover { border-color: var(--accent); }
   .form-error { margin-top: 10px; color: var(--bad); font-size: 14px; min-height: 1.2em; }
+  .answer-score { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-2); }
+  .answer-score .score-value { font-family: var(--serif); font-size: 28px; font-weight: 700; line-height: 1; }
+  .answer-score .score-meta { text-align: right; color: var(--muted); font-size: 12.5px; }
 
   .empty { color: var(--muted); padding: 34px 6px; }
   .empty strong { display: block; color: var(--ink); font-size: 17px; margin-bottom: 6px; }
@@ -183,9 +207,11 @@
   <header>
     <div>
       <h1>Interview Answer Evaluator</h1>
-      <p>Answer a technical interview question and get scored with embeddings, a cross-encoder and an NLI fact-checker, with evidence for every key point.</p>
     </div>
-    <button class="icon-btn" id="theme-btn" type="button">Switch theme</button>
+    <div class="acct" id="acct">
+      <a class="icon-btn" id="a-login" href="/login" style="text-decoration:none">Sign in</a>
+      <button class="icon-btn" id="theme-btn" type="button">Switch theme</button>
+    </div>
   </header>
 
   <div class="nav" role="tablist">
@@ -195,9 +221,10 @@
   </div>
 
   <!-- ===== PRACTICE ===== -->
-  <div class="grid" id="view-practice">
+  <div class="practice-layout" id="view-practice">
     <section>
-      <div class="panel">
+      <div class="panel practice-form">
+        <div class="practice-question">
         <div class="seg" role="tablist" aria-label="Question source">
           <button type="button" role="tab" id="tab-bank" aria-selected="true">Question bank</button>
           <button type="button" role="tab" id="tab-custom" aria-selected="false">Custom question</button>
@@ -223,7 +250,8 @@
           <label for="c-concepts">Key points <small>(optional, one per line; if empty they are extracted from the reference automatically)</small></label>
           <textarea id="c-concepts" style="min-height:80px"></textarea>
         </div>
-
+        </div>
+        <div class="practice-answer">
         <div class="answer-bar">
           <label for="answer">Your answer</label>
           <button class="mic hidden" id="mic" type="button">Speak your answer</button>
@@ -234,7 +262,9 @@
           <button class="primary" id="go" type="button">Evaluate answer</button>
           <button class="secondary" id="next" type="button" title="Picks a question from your weakest topic">Suggest next</button>
         </div>
+        </div>
         <div class="form-error" id="err" role="alert"></div>
+        <div class="answer-score hidden" id="answer-score"></div>
       </div>
     </section>
 
@@ -265,6 +295,7 @@
       <div class="steps" id="m-steps" aria-hidden="true"></div>
       <div class="q-card"><p id="m-q"></p><div class="tags"><span class="tag" id="m-qcat"></span><span class="tag" id="m-qdiff"></span></div></div>
       <label for="m-answer">Your answer</label>
+      <button class="mic hidden" id="m-mic" type="button">Speak your answer</button>
       <textarea id="m-answer" placeholder="Answer as you would out loud in the interview..."></textarea>
       <div class="counter"><span id="m-wc">0 words</span><span>Aim for 40 to 120 words in under two minutes</span></div>
       <div class="btns"><button class="primary" id="m-submit" type="button">Submit answer</button><button class="secondary" id="m-quit" type="button">End session</button></div>
@@ -378,28 +409,30 @@
   $("#answer").addEventListener("input", () => { if (!startedAt) startedAt = Date.now(); updateCount(); });
   const elapsed = () => (startedAt ? Math.round((Date.now() - startedAt) / 1000) : undefined);
 
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (SR) {
-    const mic = $("#mic"); mic.classList.remove("hidden");
-    let rec = null, base = "";
+  function attachDictation(ta, mic, onError) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return;
+    const label = mic.textContent; let rec = null, base = "";
+    mic.classList.remove("hidden");
     mic.addEventListener("click", () => {
       if (rec) { rec.stop(); return; }
       rec = new SR(); rec.lang = "en-IN"; rec.continuous = true; rec.interimResults = true;
-      base = $("#answer").value ? $("#answer").value.trim() + " " : "";
+      base = ta.value ? ta.value.trim() + " " : "";
       rec.onresult = (e) => {
-        let text = "";
-        for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript;
-        $("#answer").value = base + text; updateCount();
+        let text = ""; for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript;
+        ta.value = base + text; ta.dispatchEvent(new Event("input"));
       };
-      rec.onend = () => { rec = null; mic.classList.remove("live"); mic.textContent = "Speak your answer"; };
-      rec.onerror = () => { $("#err").textContent = "Microphone unavailable. Check browser permissions."; };
+      rec.onend = () => { rec = null; mic.classList.remove("live"); mic.textContent = label; };
+      rec.onerror = () => onError("Microphone unavailable. Check browser permissions.");
       rec.start(); mic.classList.add("live"); mic.textContent = "Stop recording";
     });
   }
+  attachDictation($("#answer"), $("#mic"), (m) => { $("#err").textContent = m; });
 
   // ---------- evaluate ----------
   async function evaluate() {
     $("#err").textContent = "";
+    $("#answer-score").classList.add("hidden");
     const body = { answer: $("#answer").value, seconds: elapsed() };
     if (state.mode === "bank") body.question_id = $("#question").value;
     else body.custom = { question: $("#c-question").value, reference: $("#c-reference").value, concepts: $("#c-concepts").value.split("\n") };
@@ -409,7 +442,6 @@
       if (!ok) { $("#err").textContent = data.error || "Something went wrong. Try again."; return; }
       renderResult(data);
       startedAt = null;
-      $("#result").scrollIntoView({ block: "start", behavior: "smooth" });
     } catch (e) {
       $("#err").textContent = "Could not reach the server. Check that the Flask app is still running.";
     } finally { btn.disabled = false; btn.textContent = "Evaluate answer"; }
@@ -438,6 +470,44 @@
     $("#answer").value = ""; updateCount(); startedAt = null; $("#answer").focus();
     window.scrollTo({ top: 0, behavior: "smooth" });
   });
+
+  const HL_NAME = { expected: "Expected term", entity: "Named entity / acronym", term: "Technical term", hedge: "Hedge", filler: "Filler", grammar: "Grammar" };
+  function highlighted(text, spans) {
+    let out = "", pos = 0;
+    for (const s of spans || []) {
+      if (s.start < pos || s.end > text.length) continue;
+      out += esc(text.slice(pos, s.start)) + `<mark class="hl ${s.kind}" title="${esc(s.tip || HL_NAME[s.kind])}">${esc(text.slice(s.start, s.end))}</mark>`;
+      pos = s.end;
+    }
+    return out + esc(text.slice(pos));
+  }
+  const legend = (kinds) => `<div class="legend">${kinds.map((k) => `<span class="hl ${k}">${HL_NAME[k]}</span>`).join("")}</div>`;
+
+  function nlpPanels(r) {
+    let html = "";
+    if (r.sentence_map && r.sentence_map.items.length) {
+      const sm = r.sentence_map;
+      html += `<h3>Answer map (zero-shot classification)</h3><p class="foot" style="margin-top:-4px">Each sentence is matched to the key point it talks about, without any training on these labels. Method: ${esc(sm.method)}. Key points touched: ${Math.round(sm.coverage * 100)}%.</p>
+        <ul class="smap">${sm.items.map((it) => `<li><span class="lab ${it.label ? "" : "none"}">${it.label ? esc(it.label) : "No key point matched"}${it.label ? ` <span class="foot">${Math.round(it.score * 100)}%</span>` : ""}</span><span>${esc(it.sentence)}</span></li>`).join("")}</ul>`;
+    }
+    const h = r.highlights;
+    if (h && r.answer) {
+      html += `<h3>Terms and entities in your answer</h3>${legend(["expected", "entity", "term"])}<div class="answer-box">${highlighted(r.answer, h.spans)}</div>
+        <p class="foot">Found with ${esc(h.engine)}.${h.expected_missing.length ? ` Expected terms you did not use: <b>${h.expected_missing.slice(0, 6).map(esc).join(", ")}</b>.` : " You used all the expected terms."}</p>`;
+    }
+    const d = r.delivery;
+    if (d && d.score === null) {
+      html += `<h3>Delivery and confidence</h3><p class="foot">${esc(d.note)}</p>`;
+    } else if (d) {
+      const parts = Object.entries(d.parts).map(([k, v]) => bar(k[0].toUpperCase() + k.slice(1), v, `${v}/100`, "")).join("");
+      html += `<h3>Delivery and confidence</h3><div class="score-head" style="margin:0 0 6px"><div class="verdict"><h2 style="font-size:20px">${d.score}/100 &middot; ${esc(d.label)}</h2>
+        <p class="foot" style="margin:0">How confident and fluent you sound. This does not change your score.</p></div></div>
+        <div class="rubric">${parts}</div>
+        ${d.flags.length ? `${legend(["hedge", "filler", "grammar"])}<div class="answer-box">${highlighted(r.answer, d.flags)}</div>` : ""}
+        ${d.tips.length ? `<ul class="plain">${d.tips.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : '<p class="foot">Nothing to fix. Confident and clear.</p>'}`;
+    }
+    return html;
+  }
 
   function renderResult(r) {
     state.lastFollowup = r.followup || null;
@@ -502,6 +572,7 @@
       <h3>Key points and evidence</h3>
       <ul class="kps">${kps}</ul>
       ${unsup}
+      ${nlpPanels(r)}
       <h3>Feedback</h3>
       <div class="fb"><div><h3>What worked</h3><ul>${good}</ul></div><div><h3>What to improve</h3><ul>${fix}</ul></div></div>
       ${judge}
@@ -510,6 +581,8 @@
       <details><summary>Show the reference answer</summary><p>${esc(r.reference)}</p></details>
       <p class="foot">Scored with ${esc(r.models.embedder)}${r.models.cross_encoder ? ", " + esc(r.models.cross_encoder) : ""}${r.models.nli ? ", " + esc(r.models.nli) : ""}.</p>`;
     $("#empty").classList.add("hidden"); $("#result").classList.remove("hidden");
+    $("#answer-score").innerHTML = `<strong class="score-value" style="color:${colorFor(r.overall)}">${r.overall}/100</strong><div class="score-meta"><b>${esc(r.grade)}</b><br>${esc(r.confidence.level)} confidence &middot; &plusmn;${r.confidence.band}</div>`;
+    $("#answer-score").classList.remove("hidden");
     requestAnimationFrame(() => requestAnimationFrame(() => {
       $("#ring-bar").style.strokeDashoffset = C * (1 - r.overall / 100);
       document.querySelectorAll("#result .track-bar i").forEach((el) => { el.style.width = el.dataset.w + "%"; });
@@ -558,6 +631,7 @@
     $("#m-q").textContent = p.question.question; $("#m-qcat").textContent = p.question.category; $("#m-qdiff").textContent = p.question.difficulty;
     $("#m-answer").value = ""; $("#m-wc").textContent = "0 words"; $("#m-err2").textContent = ""; $("#m-answer").focus(); startTimer();
   }
+  attachDictation($("#m-answer"), $("#m-mic"), (m) => { $("#m-err2").textContent = m; });
   $("#m-answer").addEventListener("input", () => { const n = words($("#m-answer").value); $("#m-wc").textContent = `${n} ${n === 1 ? "word" : "words"}`; });
   $("#m-start").addEventListener("click", async () => {
     $("#m-err").textContent = "";
@@ -614,6 +688,15 @@
     if (ok && data.count) $("#nav-practice").insertAdjacentHTML("beforeend", `<span class="due-badge" title="Questions due for spaced-repetition review">${data.count} due</span>`);
   }
   loadDue();
+  (async () => {  // signed-in header: name, role, join-exam link, sign out
+    const { ok, data } = await api("/api/auth/me");
+    const u = ok && data.user; if (!u) return;
+    const ini = u.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+    $("#a-login").outerHTML = (u.role === "student" ? `<a class="icon-btn join-exam" href="/exam">Join live exam</a>` : "") +
+      `<span class="who"><span class="av">${esc(ini)}</span><span><b>${esc(u.name)}</b><small>${esc(u.role)}${u.reg_no ? " &middot; " + esc(u.reg_no) : ""}</small></span></span>` +
+      `<button class="icon-btn" id="a-out" type="button">Sign out</button>`;
+    $("#a-out").addEventListener("click", async () => { await fetch("/api/auth/logout", { method: "POST" }); location.href = "/login"; });
+  })();
   loadQuestions().catch(() => { $("#err").textContent = "Could not load questions. Reload the page."; });
 })();
 </script>

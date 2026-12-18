@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proctor console | Interview Answer Evaluator</title>
+<link rel="stylesheet" href="/static/ui.css">
+<style>
+  .layout { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+  .side { position: sticky; top: 74px; display: grid; gap: 18px; max-height: calc(100vh - 90px); overflow-y: auto; }
+  @media (max-width: 980px) { .side { position: static; max-height: none; } }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .exam-item { display: block; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 11px 13px; margin-bottom: 9px; cursor: pointer; }
+  .exam-item:hover { border-color: var(--accent); } .exam-item[aria-current="true"] { border-color: var(--accent); background: var(--accent-bg); }
+  .exam-item b { display: block; } .exam-item span { font-size: 12.5px; color: var(--muted); }
+  .head { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; } .toolbar input { max-width: 260px; } .toolbar select { max-width: 170px; }
+  .stack { display: grid; gap: 18px; } .stack > * { margin: 0 !important; }
+  .answer { white-space: pre-wrap; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); font-size: 14px; margin: 8px 0; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+  .ov { display: grid; grid-template-columns: 90px 1fr auto auto; gap: 8px; align-items: center; margin-top: 8px; }
+  @media (max-width: 520px) { .ov { grid-template-columns: 1fr 1fr; } }
+  .alert { padding: 12px 14px; border-radius: 12px; background: var(--bad-bg); margin-bottom: 10px; }
+  .live-note { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .qrow { padding: 14px 0; border-bottom: 1px solid var(--line); } .qrow:last-child { border: 0; }
+  .qrow .actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .editor { padding: 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); margin: 12px 0; }
+  .editor textarea { min-height: 110px; } .editor .two { margin-top: 0; }
+  .draft-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .camera-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .camera-card { position: relative; min-height: 130px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #111827; }
+  .camera-card video { display: block; width: 100%; height: 150px; object-fit: cover; background: #111827; }
+  .camera-card.off { display: grid; place-items: center; color: var(--muted); text-align: center; }
+  .camera-card .camera-name { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 2; padding: 5px 8px; border-radius: 8px; background: rgba(10, 15, 30, .82); color: #fff; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="bar" id="bar"></div>
+<div class="page">
+<div class="layout">
+  <aside class="side">
+    <div class="card">
+      <h2>New exam</h2>
+      <label for="n-title" style="margin-top:0">Title</label><input id="n-title" placeholder="e.g. CSE viva, Section K22">
+      <div class="two">
+        <div><label for="n-cat">Topic</label><select id="n-cat"><option value="">All topics</option></select></div>
+        <div><label for="n-count">Questions</label><select id="n-count"><option>3</option><option selected>5</option><option>7</option><option>10</option></select></div>
+      </div>
+      <label for="n-min">Time limit (minutes)</label><input id="n-min" type="number" min="5" max="240" value="30">
+      <label class="check"><input type="checkbox" id="n-mine"> Use only the questions I wrote</label>
+      <label class="check"><input type="checkbox" id="n-camera"> Live camera check for students</label>
+      <label class="check"><input type="checkbox" id="n-show"> Show scores to students after they finish</label>
+      <div class="form-error" id="n-err" role="alert"></div>
+      <button class="btn primary" id="n-create" type="button" style="width:100%">Create live exam</button>
+    </div>
+    <div class="card"><h2>My exams</h2><div id="exam-list"><p class="muted">Loading...</p></div></div>
+  </aside>
+
+  <main id="main">
+    <div style="margin-bottom:18px"><div class="seg" role="tablist"><button type="button" role="tab" id="v-exams" aria-selected="true">Live exams</button>
+      <button type="button" role="tab" id="v-bank" aria-selected="false">Question bank</button></div></div>
+    <div id="view-exams">
+    <div class="card empty" id="no-exam"><div style="font-size:44px">🛰️</div><h2>Create an exam to go live</h2><p>Students join with a 6-character code, and you see every answer and integrity signal as it happens.</p></div>
+
+    <div class="stack hidden" id="board">
+      <div class="card head">
+        <div><h2 id="h-title" style="margin:0;font-size:22px"></h2><div class="live-note" id="h-note"></div></div>
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+          <span class="codebox" id="h-code" title="Exam code"></span>
+          <button class="btn secondary sm" id="h-copy" type="button">Copy code</button>
+          <button class="btn secondary sm" id="h-toggle" type="button"></button>
+          <button class="btn secondary sm" id="h-release" type="button"></button>
+          <a class="btn secondary sm" id="h-csv" style="text-decoration:none">Export CSV</a>
+          <a class="btn secondary sm" id="h-pdf" style="text-decoration:none">PDF report</a>
+        </div>
+      </div>
+      <div class="kpis" id="kpis"></div>
+      <div><div class="seg" role="tablist"><button type="button" role="tab" id="t-live" aria-selected="true">Live board</button>
+        <button type="button" role="tab" id="t-insights" aria-selected="false">Insights</button>
+        <button type="button" role="tab" id="t-alerts" aria-selected="false">Alerts <span class="badge bad hidden" id="alert-count"></span></button></div></div>
+
+      <div class="card" id="pane-live">
+        <div class="camera-grid" id="camera-grid"></div>
+        <div class="toolbar"><input id="f-q" placeholder="Search name or reg. no."><select id="f-sec"><option value="">All sections</option></select></div>
+        <div class="tablewrap"><table><thead><tr>
+          <th class="sortable" data-k="name">Student</th><th class="sortable" data-k="section">Section</th><th class="sortable" data-k="answered">Progress</th>
+          <th class="sortable" data-k="average">Avg</th><th class="sortable" data-k="status">Status</th><th>Camera</th><th class="sortable" data-k="risk">Integrity</th><th class="sortable" data-k="seen">Seen</th></tr></thead>
+          <tbody id="rows"></tbody></table></div>
+        <div class="empty hidden" id="rows-empty">Waiting for students. Share the code above.</div>
+      </div>
+      <div class="hidden" id="pane-insights"></div>
+      <div class="card hidden" id="pane-alerts"></div>
+    </div>
+    </div>
+
+    <div class="stack hidden" id="view-bank">
+      <div class="card">
+        <h2>Generate questions from your notes</h2>
+        <p class="muted small" style="margin-top:-6px">Paste notes or load a .txt or .md file. Short paragraphs with a heading line work best. A question paper (numbered questions) is imported as it is, and you add the answers. Every draft is yours to edit before it is saved.</p>
+        <textarea id="g-notes" placeholder="Paste your notes here..." style="min-height:140px"></textarea>
+        <div class="toolbar" style="margin:10px 0 0">
+          <input type="file" id="g-file" accept=".txt,.md,text/plain,text/markdown" aria-label="Load a notes file">
+          <select id="g-count" aria-label="How many drafts"><option>3</option><option selected>5</option><option>8</option></select>
+          <button class="btn primary" id="g-go" type="button">Generate drafts</button><span class="badge hidden" id="g-engine"></span>
+        </div>
+        <div class="form-error" id="g-err" role="alert"></div>
+        <div id="drafts"></div>
+      </div>
+      <div class="card">
+        <div class="head"><h2 style="margin:0">My questions</h2><button class="btn primary sm" id="b-new" type="button">New question</button></div>
+        <div id="b-editor"></div><div id="b-list"></div>
+      </div>
+    </div>
+  </main>
+</div>
+</div>
+<div id="drawer-host"></div>
+
+<script src="/static/common.js?v=rtc-session"></script>
+<script>
+  let sel = null, exams = [], live = null, tab = "live", alerts = [], sortKey = "name", sortDir = 1, tickN = 0, lastOk = 0;
+  const proctorPeers = new Map(), proctorSessions = new Map(), cameraRetry = new Map(), cameraWatchdog = new Map(), cameraAttempts = new Map(), cameraStarting = new Set();
+  let proctorRtcConfig = null, proctorRtcPolling = false;
+  const STATUS = { submitted: ["good", "Submitted"], active: ["accent", "Active"], joined: ["info", "Joined"], idle: ["warn", "Idle"] };
+  const RISK = { low: ["good", "Clean"], medium: ["warn", "Review"], high: ["bad", "High risk"] };
+  const EVENT_LABEL = { tab_hidden: "tab switches", paste: "pastes", copy: "copies", fast_answer: "too-fast answers", no_face: "no-face moments", multi_face: "extra-face moments", camera_on: "camera-on moments", camera_off: "camera-off moments" };
+
+  // ---------- exams list and creation
+  async function loadExams(keep) {
+    const { ok, data } = await api("/api/exams"); if (!ok) return;
+    exams = data;
+    $("#exam-list").innerHTML = exams.length ? exams.map((e) => `<button class="exam-item" data-id="${esc(e.id)}" aria-current="${e.id === sel}">
+        <b>${esc(e.title)}</b><span><span class="dot ${e.status === "open" ? "live" : ""}"></span>${esc(e.code)} &middot; ${e.joined} joined &middot; ${e.submitted} done${e.status === "closed" ? " &middot; closed" : ""}</span></button>`).join("")
+      : `<div class="empty">No exams yet.</div>`;
+    if (!keep && !sel && exams.length) select(exams[0].id);
+  }
+  $("#exam-list").addEventListener("click", (e) => { const b = e.target.closest(".exam-item"); if (b) select(b.dataset.id); });
+
+  $("#n-create").onclick = async () => {
+    $("#n-err").textContent = "";
+    const { ok, data } = await post("/api/exams", { title: $("#n-title").value, category: $("#n-cat").value || null, count: +$("#n-count").value,
+      duration_min: +$("#n-min").value, show_results: $("#n-show").checked, camera: $("#n-camera").checked, mine_only: $("#n-mine").checked });
+    if (!ok) { $("#n-err").textContent = data.error || "Could not create the exam."; return; }
+    $("#n-title").value = ""; toast(`Exam is live. Code: ${data.code}`); sel = data.id; await loadExams(true); select(data.id);
+  };
+
+  function select(id) {
+    for (const pc of proctorPeers.values()) pc.close();
+    for (const timer of cameraRetry.values()) clearTimeout(timer);
+    for (const timer of cameraWatchdog.values()) clearTimeout(timer);
+    proctorPeers.clear(); proctorSessions.clear(); cameraRetry.clear(); cameraWatchdog.clear(); cameraAttempts.clear(); cameraStarting.clear(); proctorRtcConfig = null;
+    sel = id; live = null; alerts = []; $("#no-exam").classList.add("hidden"); $("#board").classList.remove("hidden"); setTab("live"); loadExams(true); poll(true); openStream(); loadAlerts();
+  }
+
+  async function sendProctorRtc(uid, kind, payload, session) {
+    if (!sel) return;
+    const result = await post(`/api/exams/${sel}/rtc/signal`, { kind, payload, session, to: uid });
+    if (!result.ok) throw new Error(result.data.error || "Could not send camera signal.");
+  }
+  async function ensureProctorPeer(p) {
+    if (!window.RTCPeerConnection || !live.exam.camera || p.status === "submitted" || p.camera !== "on" ||
+        proctorPeers.has(p.user_id) || cameraStarting.has(p.user_id)) return;
+    const card = document.querySelector(`[data-camera-uid="${p.user_id}"]`);
+    if (!card) return;
+    cameraStarting.add(p.user_id);
+    try {
+      if (!proctorRtcConfig) {
+        const { ok, data } = await api(`/api/exams/${sel}/rtc/config`);
+        if (!ok) throw new Error(data.error || "Could not load WebRTC configuration.");
+        proctorRtcConfig = { iceServers: data.iceServers };
+      }
+      if (!live || !live.participants.some((row) => row.user_id === p.user_id && row.status !== "submitted" && row.camera === "on")) return;
+      const pc = new RTCPeerConnection(proctorRtcConfig);
+      proctorPeers.set(p.user_id, pc);
+      const session = rtcSessionId();
+      proctorSessions.set(p.user_id, session);
+      card.querySelector(".camera-status").textContent = "Negotiating...";
+      pc.addTransceiver("video", { direction: "recvonly" });
+      const hasLiveVideo = () => {
+        const video = card.querySelector("video");
+        return !!video && video.readyState >= 2 && video.videoWidth > 0 &&
+          !!video.srcObject?.getVideoTracks().some((track) => track.readyState === "live");
+      };
+      pc.ontrack = (e) => {
+        if (proctorPeers.get(p.user_id) !== pc) return;
+        const video = card.querySelector("video");
+        if (video) {
+          video.srcObject = e.streams[0] || new MediaStream([e.track]); video.classList.remove("hidden"); card.classList.remove("off");
+          video.onloadeddata = () => {
+            if (proctorPeers.get(p.user_id) !== pc) return;
+            clearTimeout(cameraWatchdog.get(p.user_id));
+            cameraWatchdog.delete(p.user_id);
+            card.querySelector(".camera-status").textContent = "Live";
+          };
+          video.play().catch(() => {
+            if (proctorPeers.get(p.user_id) === pc) card.querySelector(".camera-status").textContent = "Click to play live video";
+          });
+        }
+        const status = card.querySelector(".camera-status");
+        if (status) status.textContent = pc.connectionState === "connected" ? "Live" : "Connecting video...";
+      };
+      pc.onconnectionstatechange = () => {
+        if (proctorPeers.get(p.user_id) !== pc) return;
+        const status = card.querySelector(".camera-status");
+        if (pc.connectionState === "connected") {
+          clearTimeout(cameraWatchdog.get(p.user_id));
+          cameraWatchdog.delete(p.user_id);
+          cameraAttempts.delete(p.user_id);
+          if (status) status.textContent = "Live";
+        } else if (pc.connectionState === "disconnected") {
+          if (status) status.textContent = hasLiveVideo() ? "Live" : "Reconnecting...";
+        } else if (pc.connectionState === "failed") {
+          if (status) status.textContent = hasLiveVideo() ? "Live" : "Reconnecting...";
+          if (!cameraRetry.has(p.user_id)) cameraRetry.set(p.user_id, setTimeout(() => {
+            cameraRetry.delete(p.user_id);
+            if (proctorPeers.get(p.user_id) === pc) {
+              pc.close();
+              proctorPeers.delete(p.user_id);
+              proctorSessions.delete(p.user_id);
+            }
+            const current = live && live.participants.find((row) => row.user_id === p.user_id);
+            if (current && current.camera === "on") ensureProctorPeer(current);
+          }, 3000));
+        }
+      };
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await waitForIceGathering(pc);
+      if (proctorPeers.get(p.user_id) !== pc ||
+          live?.participants.some((row) => row.user_id === p.user_id && row.status === "submitted")) return;
+      await sendProctorRtc(p.user_id, "offer", pc.localDescription.toJSON(), session);
+      cameraWatchdog.set(p.user_id, setTimeout(() => {
+        if (proctorPeers.get(p.user_id) !== pc || pc.connectionState === "connected" || hasLiveVideo()) return;
+        const status = card.querySelector(".camera-status");
+        if (status) status.textContent = "No video yet — checking network...";
+        pc.close();
+        proctorPeers.delete(p.user_id);
+        proctorSessions.delete(p.user_id);
+        cameraWatchdog.delete(p.user_id);
+        const current = live && live.participants.find((row) => row.user_id === p.user_id);
+        const attempts = (cameraAttempts.get(p.user_id) || 0) + 1;
+        cameraAttempts.set(p.user_id, attempts);
+        if (current && current.camera === "on" && attempts <= 2) ensureProctorPeer(current);
+        else if (status) status.textContent = "Could not connect. Check HTTPS or TURN settings.";
+      }, 12000));
+    } catch (e) {
+      const status = card.querySelector(".camera-status");
+      if (status) status.textContent = `Camera setup failed: ${e.message}`;
+    } finally {
+      cameraStarting.delete(p.user_id);
+    }
+  }
+  async function receiveProctorRtc() {
+    if (!sel || proctorRtcPolling) return;
+    proctorRtcPolling = true;
+    try {
+      const { ok, data } = await api(`/api/exams/${sel}/rtc/signal`);
+      if (!ok || !data.messages) return;
+      for (const msg of data.messages) {
+        const pc = proctorPeers.get(msg.from);
+        if (!pc || msg.kind !== "answer" || msg.session !== proctorSessions.get(msg.from)) continue;
+        try {
+          await pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
+        } catch (e) {
+          const card = document.querySelector(`[data-camera-uid="${msg.from}"]`);
+          if (card) card.querySelector(".camera-status").textContent = `Camera answer failed: ${e.message}`;
+        }
+      }
+    } catch (e) {
+      // The next polling pass retries transient signaling failures.
+    } finally { proctorRtcPolling = false; }
+  }
+  function syncCameraGrid() {
+    if (!live) return;
+    const grid = $("#camera-grid");
+    if (!live.exam.camera) { grid.innerHTML = ""; return; }
+    for (const p of live.participants) {
+      if (!grid.querySelector(`[data-camera-uid="${p.user_id}"]`)) {
+        grid.insertAdjacentHTML("beforeend", `<div class="camera-card off" data-camera-uid="${p.user_id}">
+          <video muted playsinline autoplay class="hidden"></video>
+          <div class="camera-status">${p.status === "submitted" ? "Submitted" : p.camera === "on" ? "Connecting..." : p.camera === "off" ? "Camera off" : "Waiting for camera"}</div>
+          <div class="camera-name">${esc(p.name)} · <span>${esc(p.section || "-")}</span></div>
+        </div>`);
+      } else {
+        const card = grid.querySelector(`[data-camera-uid="${p.user_id}"]`);
+        const status = card.querySelector(".camera-status");
+        if (status && p.camera !== "on" && !card.querySelector("video").srcObject) status.textContent = p.camera === "off" ? "Camera off" : "Waiting for camera";
+      }
+      if (p.status === "submitted") {
+        const pc = proctorPeers.get(p.user_id);
+        if (pc) { proctorPeers.delete(p.user_id); proctorSessions.delete(p.user_id); pc.close(); }
+        clearTimeout(cameraRetry.get(p.user_id)); cameraRetry.delete(p.user_id);
+        clearTimeout(cameraWatchdog.get(p.user_id)); cameraWatchdog.delete(p.user_id);
+        cameraAttempts.delete(p.user_id);
+        const card = grid.querySelector(`[data-camera-uid="${p.user_id}"]`);
+        if (card) {
+          card.querySelector("video").srcObject = null;
+          card.querySelector("video").classList.add("hidden");
+          card.classList.add("off");
+          card.querySelector(".camera-status").textContent = "Submitted";
+        }
+        continue;
+      }
+      if (p.camera === "off") {
+        const pc = proctorPeers.get(p.user_id);
+        if (pc) { pc.close(); proctorPeers.delete(p.user_id); proctorSessions.delete(p.user_id); }
+        clearTimeout(cameraWatchdog.get(p.user_id)); cameraWatchdog.delete(p.user_id);
+        cameraAttempts.delete(p.user_id);
+        const card = grid.querySelector(`[data-camera-uid="${p.user_id}"]`);
+        if (card) {
+          card.querySelector("video").srcObject = null;
+          card.querySelector("video").classList.add("hidden");
+          card.classList.add("off");
+          card.querySelector(".camera-status").textContent = "Camera off";
+        }
+      } else {
+        ensureProctorPeer(p);
+      }
+    }
+    for (const card of [...grid.querySelectorAll("[data-camera-uid]")]) {
+      if (!live.participants.some((p) => p.user_id === +card.dataset.cameraUid)) {
+        const uid = +card.dataset.cameraUid;
+        const pc = proctorPeers.get(uid);
+        if (pc) pc.close();
+        proctorPeers.delete(uid);
+        clearTimeout(cameraWatchdog.get(uid)); cameraWatchdog.delete(uid); cameraAttempts.delete(uid);
+        card.remove();
+      }
+    }
+  }
+
+  // live push (Server-Sent Events). If the stream drops, the 4-second polling below takes over automatically.
+  let es = null, sseAt = 0;
+  const pushing = () => es && Date.now() - sseAt < 15000;
+  function openStream() {
+    if (es) { es.close(); es = null; }
+    if (!window.EventSource || !sel) return;
+    es = new EventSource(`/api/exams/${sel}/stream`);
+    es.onmessage = (m) => {
+      try { live = JSON.parse(m.data); } catch (e) { return; }
+      sseAt = lastOk = Date.now(); paintHead(); paintKpis(); paintRows();
+    };
+  }
+
+  // ---------- polling
+  async function poll(force) {
+    if (!sel || (document.hidden && !force) || (pushing() && !force)) return;
+    const { ok, data } = await api(`/api/exams/${sel}/live`);
+    if (!ok) { $("#h-note").innerHTML = `<span class="dot"></span>Connection lost, retrying...`; return; }
+    live = data; lastOk = Date.now(); paintHead(); paintKpis(); paintRows();
+  }
+  setInterval(poll, 4000);
+  setInterval(receiveProctorRtc, 1000);
+  setInterval(() => { if (sel && !document.hidden) { loadAlerts(); if (tab === "insights") loadInsights(); } }, 12000);
+  setInterval(() => { if (lastOk && live) $("#h-note").innerHTML = `<span class="dot ${live.exam.status === "open" ? "live" : ""}"></span>${live.exam.status === "open" ? "Live" : "Closed"} (${pushing() ? "push" : "polling"}) &middot; updated ${Math.max(0, Math.round((Date.now() - lastOk) / 1000))}s ago`; }, 1000);
+
+  function paintHead() {
+    const e = live.exam;
+    $("#h-title").textContent = e.title; $("#h-code").textContent = e.code;
+    $("#h-toggle").textContent = e.status === "open" ? "Close exam" : "Reopen exam"; $("#h-release").textContent = e.show_results ? "Hide results" : "Release results"; $("#h-csv").href = `/api/exams/${e.id}/export.csv`; $("#h-pdf").href = `/api/exams/${e.id}/report.pdf`;
+  }
+  $("#h-copy").onclick = async () => { try { await navigator.clipboard.writeText($("#h-code").textContent); toast("Code copied"); } catch (e) { toast("Select the code and copy it manually", true); } };
+  $("#h-toggle").onclick = async () => {
+    const closing = live.exam.status === "open";
+    if (closing && !confirm("Close the exam? Students still writing will be finished immediately.")) return;
+    await post(`/api/exams/${sel}/status`, { status: closing ? "closed" : "open" }); poll(true); loadExams(true);
+  };
+
+  $("#h-release").onclick = async () => {
+    const hide = live.exam.show_results;
+    if (!hide && !confirm("Release results? Students who finished can see their scores, and those with a pass can download a certificate.")) return;
+    const { ok, data } = await post(`/api/exams/${sel}/release`, { show: !hide });
+    if (ok) { toast(hide ? "Results hidden" : "Results released"); poll(true); }
+    else toast(data.error || "Could not update", true);
+  };
+
+  function paintKpis() {
+    const s = live.stats;
+    const k = (v, l, c = "") => `<div class="kpi ${c}"><b class="num">${v ?? "-"}</b><span>${l}</span></div>`;
+    $("#kpis").innerHTML = k(s.joined, "Joined") + k(s.active, "Writing now", "good") + k(s.idle, "Idle", s.idle ? "warn" : "") + k(s.submitted, "Submitted") + k(s.average, "Class average") + k(s.flagged, "Flagged", s.flagged ? "bad" : "");
+  }
+
+  // ---------- live board
+  function paintRows() {
+    syncCameraGrid();
+    const sections = [...new Set(live.participants.map((p) => p.section).filter(Boolean))].sort();
+    const cur = $("#f-sec").value;
+    $("#f-sec").innerHTML = `<option value="">All sections</option>` + sections.map((s) => `<option ${s === cur ? "selected" : ""}>${esc(s)}</option>`).join("");
+    const q = $("#f-q").value.trim().toLowerCase(), sec = $("#f-sec").value;
+    const val = { name: (p) => p.name.toLowerCase(), section: (p) => p.section || "", answered: (p) => p.answered, average: (p) => p.average ?? -1,
+      status: (p) => p.status, risk: (p) => p.risk.points, seen: (p) => p.last_seen_sec ?? 1e9 }[sortKey];
+    const list = live.participants.filter((p) => (!sec || p.section === sec) && (!q || p.name.toLowerCase().includes(q) || (p.reg_no || "").toLowerCase().includes(q)))
+      .sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * sortDir);
+    $("#rows-empty").classList.toggle("hidden", live.participants.length > 0);
+    $("#rows").innerHTML = list.map((p) => {
+      const [sc, sl] = STATUS[p.status], [rc, rl] = RISK[p.risk.level];
+      const why = Object.entries(p.risk.counts).map(([k, v]) => `${v} ${EVENT_LABEL[k] || k}`).join(", ") || "No flags";
+      const camera = p.status === "submitted"
+        ? '<span class="badge good">Submitted</span>'
+        : p.camera === "on"
+          ? '<span class="badge good">On</span>'
+          : p.camera === "off"
+            ? '<span class="badge bad">Off</span>'
+            : '<span class="badge warn">Not checked</span>';
+      return `<tr class="click" data-uid="${p.user_id}"><td><b>${esc(p.name)}</b><div class="muted small">${esc(p.reg_no || "")}</div></td><td>${esc(p.section || "-")}</td>
+        <td><div class="progress" title="${p.answered} of ${p.total}"><i style="width:${p.total ? p.answered / p.total * 100 : 0}%"></i></div><span class="small muted num">${p.answered}/${p.total}</span></td>
+        <td class="num"><b style="color:${p.average == null ? "var(--muted)" : colorFor(p.average)}">${p.average ?? "-"}</b></td>
+        <td><span class="badge ${sc}">${sl}</span></td><td>${camera}</td><td><span class="badge ${rc}" title="${esc(why)}">${rl}</span></td><td class="small muted">${ago(p.last_seen_sec)}</td></tr>`;
+    }).join("");
+  }
+  $("#f-q").addEventListener("input", () => live && paintRows()); $("#f-sec").addEventListener("change", () => live && paintRows());
+  $$("th.sortable").forEach((th) => th.addEventListener("click", () => { const k = th.dataset.k; sortDir = sortKey === k ? -sortDir : 1; sortKey = k; live && paintRows(); }));
+  $("#rows").addEventListener("click", (e) => { const tr = e.target.closest("tr"); if (tr) openStudent(+tr.dataset.uid); });
+
+  // ---------- tabs, insights, alerts
+  function setTab(t) {
+    tab = t;
+    for (const n of ["live", "insights", "alerts"]) { $("#t-" + n).setAttribute("aria-selected", n === t); $("#pane-" + n).classList.toggle("hidden", n !== t); }
+    if (t === "insights") loadInsights(); if (t === "alerts") paintAlerts();
+  }
+  $("#t-live").onclick = () => setTab("live"); $("#t-insights").onclick = () => setTab("insights"); $("#t-alerts").onclick = () => setTab("alerts");
+
+  async function loadInsights() {
+    const { ok, data: r } = await api(`/api/exams/${sel}/results`); if (!ok) return;
+    const max = Math.max(1, ...r.histogram.map((b) => b.count));
+    const bar = (l, v) => `<div class="barrow"><span title="${esc(l)}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l)}</span><div class="progress"><i style="width:${v}%;background:${colorFor(v)}"></i></div><b class="num">${v}</b></div>`;
+    $("#pane-insights").innerHTML = `<div class="grid2">
+      <div class="card"><h2>Score distribution</h2><div class="hist">${r.histogram.map((b) => `<div><i style="height:${b.count / max * 120}px"></i>${b.count}<br>${b.label}</div>`).join("")}</div></div>
+      <div class="card"><h2>Hardest questions</h2><div class="bars">${r.questions.slice(0, 6).map((q) => bar(q.question, q.average)).join("") || '<p class="muted">No answers yet.</p>'}</div></div>
+      <div class="card"><h2>By section</h2><div class="bars">${r.sections.map((s) => bar(`${s.section} (${s.students})`, s.average)).join("") || '<p class="muted">No answers yet.</p>'}</div></div>
+      <div class="card"><h2>Leaderboard</h2>${r.leaderboard.length ? `<table><tbody>${r.leaderboard.slice(0, 10).map((p, i) => `<tr class="click" data-uid="${p.user_id}"><td class="num">${i + 1}</td><td><b>${esc(p.name)}</b><div class="small muted">${esc(p.reg_no || "")} &middot; ${esc(p.section || "")}</div></td><td class="num"><b style="color:${colorFor(p.average)}">${p.average}</b></td></tr>`).join("")}</tbody></table>` : '<p class="muted">No answers yet.</p>'}</div></div>`;
+  }
+  $("#pane-insights").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-uid]"); if (tr) openStudent(+tr.dataset.uid); });
+
+  async function loadAlerts() { const { ok, data } = await api(`/api/exams/${sel}/alerts`); if (ok) { alerts = data.alerts; paintAlerts(); } }
+  function paintAlerts() {
+    const c = $("#alert-count"); c.textContent = alerts.length; c.classList.toggle("hidden", !alerts.length);
+    $("#pane-alerts").innerHTML = `<h2>Answer similarity</h2><p class="muted small" style="margin-top:-6px">Pairs of students whose answers to the same question are almost identical. Review, do not assume.</p>` +
+      (alerts.length ? alerts.map((a) => `<div class="alert"><b>${Math.round(a.similarity * 100)}% match</b> on ${a.count} question${a.count > 1 ? "s" : ""} &middot; <a href="#" data-a="${a.a_id}">${esc(a.a)}</a> and <a href="#" data-a="${a.b_id}">${esc(a.b)}</a><div class="small">${esc(a.questions[0])}${a.count > 1 ? ` and ${a.count - 1} more` : ""}</div></div>`).join("")
+        : `<div class="empty">No suspicious matches so far.</div>`);
+  }
+  $("#pane-alerts").addEventListener("click", (e) => { const a = e.target.closest("a[data-a]"); if (a) { e.preventDefault(); openStudent(+a.dataset.a); } });
+
+  // ---------- student drawer
+  const DIMS = { relevance: "Relevance", completeness: "Completeness", correctness: "Correctness", terminology: "Terminology", clarity: "Clarity" };
+  async function openStudent(uid) {
+    const { ok, data: d } = await api(`/api/exams/${sel}/student/${uid}`); if (!ok) { toast(d.error || "Could not load student", true); return; }
+    const [rc, rl] = RISK[d.risk.level], s = d.student;
+    const flags = Object.entries(d.risk.counts).map(([k, v]) => `<span class="badge ${rc}">${v} ${EVENT_LABEL[k] || k}</span>`).join(" ") || '<span class="badge good">No integrity flags</span>';
+    const camera = d.finished_at ? '<span class="badge good">Submitted</span>' : d.camera === "on" ? '<span class="badge good">Camera on</span>' : d.camera === "off" ? '<span class="badge bad">Camera off</span>' : '<span class="badge warn">Camera not checked</span>';
+    $("#drawer-host").innerHTML = `<div class="drawer-bg" id="dbg"></div><aside class="drawer" role="dialog" aria-label="Student detail">
+      <div class="head"><div><h2 style="font-size:22px">${esc(s.name)}</h2><div class="muted small">${esc(s.reg_no || "")} &middot; ${esc(s.section || "")} &middot; ${esc(s.program || "")} &middot; @${esc(s.username)}</div></div>
+        <button class="btn secondary sm" id="dclose" type="button">Close</button></div>
+      <div class="card" style="margin-top:16px"><span class="badge ${rc}">${rl}</span> &nbsp;${camera} &nbsp;${flags}
+        <div class="muted small" style="margin-top:8px">Started ${esc(d.started_at)} UTC${d.finished_at ? ` &middot; finished ${esc(d.finished_at)} UTC` : " &middot; still writing"}</div></div>
+      ${d.attempts.map((a, i) => `<div class="card" data-aid="${a.id}"><div class="head"><b>${i + 1}. ${esc(a.question)}</b>
+          <span><span class="badge ${a.final == null ? "info" : "warn"}">Auto ${a.auto}${a.band != null ? " &plusmn;" + a.band : ""}</span>${a.final != null ? ` <span class="badge good">Final ${a.final}</span>` : ""}</span></div>
+        <div class="chips">${Object.entries(DIMS).filter(([k]) => a.dims[k] != null).map(([k, l]) => `<span class="badge">${l} ${a.dims[k]}</span>`).join("")}${a.seconds ? `<span class="badge">${fmtTime(a.seconds)} taken</span>` : ""}</div>
+        <div class="answer">${esc(a.answer)}</div>
+        ${a.gaps.length ? `<div class="small"><b>Missed or weak:</b> ${a.gaps.map(esc).join(", ")}</div>` : '<div class="small" style="color:var(--good)">All key points covered</div>'}
+        <div class="ov"><input type="number" min="0" max="100" placeholder="Score" value="${a.final ?? ""}" aria-label="Override score"><input placeholder="Note for the student (optional)" maxlength="300" value="${esc(a.note || "")}" aria-label="Note">
+          <button class="btn primary sm" data-save="${a.id}" type="button">Save</button><button class="btn ghost sm" data-clear="${a.id}" type="button">Reset</button></div></div>`).join("") || '<div class="card empty">No answers yet.</div>'}
+      </aside>`;
+    $("#dbg").onclick = $("#dclose").onclick = () => { $("#drawer-host").innerHTML = ""; };
+    $("#drawer-host").onclick = async (e) => {
+      const save = e.target.dataset.save, clear = e.target.dataset.clear; if (!save && !clear) return;
+      const card = e.target.closest("[data-aid]"), [score, note] = card.querySelectorAll("input");
+      const body = { attempt_id: +(save || clear), score: clear || score.value === "" ? null : +score.value, note: clear ? "" : note.value };
+      const { ok: ok2, data: r } = await post(`/api/exams/${sel}/override`, body);
+      if (!ok2) { toast(r.error || "Could not save", true); return; }
+      toast(clear ? "Back to the automatic score" : "Score updated"); openStudent(uid); poll(true);
+    };
+  }
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("#drawer-host").innerHTML = ""; });
+
+
+  // ---------- view switch
+  function setView(v) {
+    $("#v-exams").setAttribute("aria-selected", v === "exams"); $("#v-bank").setAttribute("aria-selected", v === "bank");
+    $("#view-exams").classList.toggle("hidden", v !== "exams"); $("#view-bank").classList.toggle("hidden", v !== "bank");
+    if (v === "bank") loadBank();
+  }
+  $("#v-exams").onclick = () => setView("exams"); $("#v-bank").onclick = () => setView("bank");
+
+  // ---------- question bank
+  let bank = { mine: [], categories: [] };
+  const lines = (c) => (c.description && c.description !== c.name) || (c.keywords && c.keywords.length)
+    ? `${c.name} | ${c.description || ""} | ${(c.keywords || []).join(", ")}` : c.name;
+  const parseConcepts = (text) => text.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+    if (!l.includes("|")) return l;
+    const [name, desc, kws] = l.split("|").map((x) => x.trim());
+    return { name, description: desc || name, keywords: (kws || "").split(",").map((k) => k.trim()).filter(Boolean) };
+  });
+  function editorHTML(q, key) {
+    return `<div class="editor" data-key="${esc(key)}" data-id="${esc(q.id || "")}">
+      <label style="margin-top:0">Question</label><textarea data-f="question" maxlength="1000" style="min-height:64px" placeholder="e.g. What is a database index and when would you add one?">${esc(q.question || "")}</textarea>
+      <div class="two"><div><label>Topic</label><input data-f="category" maxlength="40" list="cat-list" value="${esc(q.category || "Custom")}"></div>
+        <div><label>Difficulty</label><select data-f="difficulty">${["Easy", "Medium", "Hard"].map((d) => `<option ${d === (q.difficulty || "Medium") ? "selected" : ""}>${d}</option>`).join("")}</select></div></div>
+      <label>Reference answer (what a strong answer says)</label><textarea data-f="reference" maxlength="1500" placeholder="Write what a strong answer says (at least 8 words)">${esc(q.reference || "")}</textarea>
+      <label>Key points, one per line <span class="muted small">(optional: name | description | keyword1, keyword2). Left empty, they are taken from the reference.</span></label>
+      <textarea data-f="concepts" style="min-height:90px">${esc((q.concepts || []).map(lines).join("\n"))}</textarea>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px"><button class="btn secondary sm" data-act="suggest" type="button">Suggest key points and keywords</button>
+        <span class="muted small" data-hint>Uses RAKE and a KeyBERT-style ranking on your reference answer. Saving fills in any that are missing.</span></div>
+      <label class="check"><input type="checkbox" data-f="shared" ${q.shared ? "checked" : ""}> Share with all students for practice (otherwise only your exams use it)</label>
+      <div class="form-error" data-err role="alert"></div>
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn primary sm" data-act="save" type="button">Save question</button><button class="btn ghost sm" data-act="cancel" type="button">Cancel</button></div></div>`;
+  }
+  const collect = (ed) => ({ question: $('[data-f="question"]', ed).value, category: $('[data-f="category"]', ed).value, difficulty: $('[data-f="difficulty"]', ed).value,
+    reference: $('[data-f="reference"]', ed).value, concepts: parseConcepts($('[data-f="concepts"]', ed).value), shared: $('[data-f="shared"]', ed).checked });
+
+  async function loadBank() {
+    const { ok, data } = await api("/api/bank"); if (!ok) return;
+    bank = data;
+    if (!$("#cat-list")) document.body.insertAdjacentHTML("beforeend", '<datalist id="cat-list"></datalist>');
+    $("#cat-list").innerHTML = bank.categories.map((c) => `<option value="${esc(c)}">`).join("");
+    const cur = $("#n-cat").value;
+    $("#n-cat").innerHTML = `<option value="">All topics</option>` + bank.categories.map((c) => `<option ${c === cur ? "selected" : ""}>${esc(c)}</option>`).join("");
+    $("#b-list").innerHTML = bank.mine.length ? bank.mine.map((q) => `<div class="qrow" data-id="${esc(q.id)}"><b>${esc(q.question)}</b>
+        <div class="chips"><span class="badge">${esc(q.category)}</span><span class="badge">${esc(q.difficulty)}</span><span class="badge ${q.shared ? "accent" : ""}">${q.shared ? "Shared" : "Private"}</span>
+          ${q.in_exam ? '<span class="badge warn" title="Locked while it is part of an exam">In an exam</span>' : ""}<span class="badge">${q.concepts.length || "auto"} key points</span></div>
+        <div class="small muted">${esc(q.reference.slice(0, 160))}${q.reference.length > 160 ? "..." : ""}</div>
+        <div class="actions"><button class="btn secondary sm" data-act="edit" ${q.in_exam ? "disabled" : ""} type="button">Edit</button><button class="btn danger sm" data-act="delete" ${q.in_exam ? "disabled" : ""} type="button">Delete</button></div></div>`).join("")
+      : `<div class="empty">You have not written any questions yet. Create one or generate drafts from your notes.</div>`;
+  }
+
+  $("#b-new").onclick = () => { $("#b-editor").innerHTML = editorHTML({}, "new"); };
+  $("#g-file").addEventListener("change", async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    if (f.size > 200000) { $("#g-err").textContent = "That file is too large (the limit is 200 KB). Split it into parts."; return; }
+    $("#g-notes").value = await f.text(); $("#g-err").textContent = "";
+  });
+  $("#g-go").onclick = async () => {
+    const btn = $("#g-go"); btn.disabled = true; btn.textContent = "Generating..."; $("#g-err").textContent = "";
+    const { ok, data } = await post("/api/bank/generate", { notes: $("#g-notes").value, count: +$("#g-count").value });
+    btn.disabled = false; btn.textContent = "Generate drafts";
+    if (!ok) { $("#g-err").textContent = data.error || "Could not generate drafts."; return; }
+    const badge = $("#g-engine"); badge.textContent = data.mode === "paper" ? "Question paper import" : data.engine === "offline" ? "Offline drafting" : `Drafted by ${data.engine}`; badge.classList.remove("hidden");
+    const paper = data.mode === "paper", n = data.drafts.length, missing = data.drafts.filter((d) => !d.reference).length;
+    $("#drafts").innerHTML = (paper ? `<h3>Imported ${n} question${n > 1 ? "s" : ""} from your paper</h3><p class="muted small">Your file is a question paper, so the questions are kept exactly as written. ${missing ? `${missing} of ${n} have no answer yet: add a reference answer to each (at least 8 words), then press Save.` : "Every question came with an answer, so they are ready to review and save."}</p>`
+      : `<h3>Review ${n} draft${n > 1 ? "s" : ""}</h3>`) + data.drafts.map((d, i) => editorHTML(d, "draft" + i)).join("");
+  };
+
+  $("#view-bank").addEventListener("click", async (e) => {
+    const act = e.target.dataset.act; if (!act) return;
+    const ed = e.target.closest(".editor"), row = e.target.closest(".qrow");
+    if (act === "suggest") {
+      const ref = $('[data-f="reference"]', ed).value, hint = $("[data-hint]", ed);
+      const { ok, data } = await post("/api/bank/keywords", { reference: ref });
+      if (!ok) { $("[data-err]", ed).textContent = data.error || "Could not suggest keywords."; return; }
+      $("[data-err]", ed).textContent = "";
+      $('[data-f="concepts"]', ed).value = data.concepts.map(lines).join("\n");
+      hint.textContent = `Top keywords: ${data.keywords.map((k) => k.phrase).join(", ")} (${data.method}). Edit anything you like.`;
+      return;
+    }
+    if (act === "cancel") { if (ed.dataset.key === "edit") loadBank(); else ed.remove(); return; }
+    if (act === "edit") { const q = bank.mine.find((x) => x.id === row.dataset.id); row.innerHTML = editorHTML(q, "edit"); return; }
+    if (act === "delete") {
+      if (!confirm("Delete this question?")) return;
+      const { ok, data } = await api(`/api/bank/${row.dataset.id}`, { method: "DELETE" });
+      if (!ok) { toast(data.error || "Could not delete", true); return; }
+      toast("Question deleted"); loadBank(); return;
+    }
+    if (act === "save") {
+      const id = ed.dataset.id, body = collect(ed);
+      const { ok, data } = id ? await api(`/api/bank/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) : await post("/api/bank", body);
+      if (!ok) { $("[data-err]", ed).textContent = data.error || "Could not save."; return; }
+      toast("Question saved"); ed.remove(); loadBank();
+      if (!id && $("#drafts").children.length && !$$(".editor", $("#drafts")).length) $("#drafts").innerHTML = "";
+    }
+  });
+
+  (async function init() {
+    const user = await requireUser("proctor"); if (!user) return; renderBar(user);
+    loadBank();
+    loadExams();
+  })();
+</script>
+</body>
+</html>

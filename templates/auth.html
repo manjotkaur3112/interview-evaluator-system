@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in | Interview Answer Evaluator</title>
+<link rel="stylesheet" href="/static/ui.css">
+<style>
+  body { min-height: 100vh; display: grid; grid-template-columns: 1.05fr 1fr; }
+  .hero { position: relative; overflow: hidden; color: #fff; padding: 56px 52px; display: flex; flex-direction: column; justify-content: center; gap: 22px;
+    background: radial-gradient(900px 500px at 10% 0%, #2563eb 0%, transparent 60%), radial-gradient(700px 500px at 100% 100%, #0f766e 0%, transparent 55%), #0b1220; }
+  .hero h1 { font-family: var(--serif); font-size: 42px; letter-spacing: -.02em; max-width: 14ch; }
+  .hero p { margin: 0; max-width: 46ch; color: #cdd8ec; font-size: 16.5px; }
+  .feat { display: grid; gap: 12px; margin-top: 8px; max-width: 46ch; }
+  .feat div { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); }
+  .feat b { display: block; } .feat span { color: #cdd8ec; font-size: 13.5px; }
+  .feat em { font-style: normal; font-size: 20px; line-height: 1.2; }
+  .panel { display: grid; place-items: center; padding: 30px 22px; }
+  .box { width: min(440px, 100%); }
+  .box h2 { font-size: 26px; margin: 18px 0 4px; } .box .sub { margin: 0 0 6px; color: var(--muted); }
+  .roles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+  .role { border: 2px solid var(--line); border-radius: 14px; padding: 12px; cursor: pointer; background: var(--surface); text-align: left; }
+  .role[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-bg); }
+  .role b { display: block; } .role span { font-size: 12.5px; color: var(--muted); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .guest { text-align: center; margin-top: 18px; font-size: 14px; }
+  @media (max-width: 860px) { body { grid-template-columns: 1fr; } .hero { padding: 34px 24px; } .hero h1 { font-size: 30px; } .feat { display: none; } }
+</style>
+</head>
+<body>
+<section class="hero" aria-label="About">
+  <div class="brand" style="color:#fff"><span class="logo">IA</span><span>Interview Evaluator</span></div>
+  <h1>Practise like it is the real interview.</h1>
+  <div class="feat">
+    <div><em>🎓</em><p><b>Students</b><span>Join a live exam with a code, practise mock interviews and track progress.</span></p></div>
+    <div><em>🛰️</em><p><b>Proctors</b><span>Watch every student live: progress, scores, integrity flags and copied answers.</span></p></div>
+    <div><em>🧠</em><p><b>Explainable scores</b><span>See which key points were covered, missed or contradicted.</span></p></div>
+  </div>
+</section>
+
+<main class="panel">
+  <div class="box">
+    <div class="seg" role="tablist" aria-label="Account">
+      <button type="button" role="tab" id="tab-login" aria-selected="true">Sign in</button>
+      <button type="button" role="tab" id="tab-reg" aria-selected="false">Create account</button>
+    </div>
+    <h2 id="title">Welcome back</h2>
+    <p class="sub" id="sub">Sign in to continue.</p>
+
+    <div id="role-wrap" class="hidden">
+      <label>I am a</label>
+      <div class="roles">
+        <button type="button" class="role" id="role-student" aria-pressed="true"><b>🎓 Student</b><span>Practise and join exams</span></button>
+        <button type="button" class="role" id="role-proctor" aria-pressed="false"><b>🧑‍🏫 Proctor</b><span>Create and monitor exams</span></button>
+      </div>
+    </div>
+
+    <div id="name-wrap" class="hidden"><label for="name">Full name</label><input id="name" autocomplete="name" placeholder="e.g. Manjot Kaur"></div>
+    <label for="username">Username</label><input id="username" autocomplete="username" autocapitalize="none" placeholder="lowercase letters and digits">
+    <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="at least 8 characters">
+
+    <div id="student-fields" class="hidden">
+      <div class="two">
+        <div><label for="reg">Registration no.</label><input id="reg" placeholder="e.g. 12345678"></div>
+        <div><label for="section">Section</label><input id="section" placeholder="e.g. K22AB"></div>
+      </div>
+      <label for="program">Program / year</label><input id="program" placeholder="e.g. B.Tech CSE, 2nd year">
+    </div>
+    <div id="proctor-fields" class="hidden"><label for="pcode">Proctor access code</label><input id="pcode" type="password" placeholder="Given by your institution"></div>
+
+    <div class="form-error" id="err" role="alert"></div>
+    <button class="btn primary" id="go" type="button" style="width:100%;margin-top:6px">Sign in</button>
+    <p class="guest"><a href="/">Continue as guest</a> <span class="muted">(practice only, no exams)</span></p>
+  </div>
+</main>
+
+<script src="/static/common.js?v=rtc-session"></script>
+<script>
+  let mode = "login", role = "student";
+  const next = (() => { const n = new URLSearchParams(location.search).get("next") || ""; return n.startsWith("/") && !n.startsWith("//") ? n : ""; })();
+
+  function paint() {
+    const reg = mode === "register";
+    $("#tab-login").setAttribute("aria-selected", !reg); $("#tab-reg").setAttribute("aria-selected", reg);
+    $("#title").textContent = reg ? "Create your account" : "Welcome back";
+    $("#sub").textContent = reg ? "It takes less than a minute." : "Sign in to continue.";
+    $("#go").textContent = reg ? "Create account" : "Sign in";
+    $("#role-wrap").classList.toggle("hidden", !reg); $("#name-wrap").classList.toggle("hidden", !reg);
+    $("#student-fields").classList.toggle("hidden", !(reg && role === "student"));
+    $("#proctor-fields").classList.toggle("hidden", !(reg && role === "proctor"));
+    $("#password").autocomplete = reg ? "new-password" : "current-password";
+    $("#role-student").setAttribute("aria-pressed", role === "student"); $("#role-proctor").setAttribute("aria-pressed", role === "proctor");
+    $("#err").textContent = "";
+  }
+  $("#tab-login").onclick = () => { mode = "login"; paint(); };
+  $("#tab-reg").onclick = () => { mode = "register"; paint(); };
+  $("#role-student").onclick = () => { role = "student"; paint(); };
+  $("#role-proctor").onclick = () => { role = "proctor"; paint(); };
+
+  async function submit() {
+    const btn = $("#go"); btn.disabled = true; $("#err").textContent = "";
+    const body = { username: $("#username").value, password: $("#password").value };
+    if (mode === "register") Object.assign(body, { role, name: $("#name").value, reg_no: $("#reg").value, section: $("#section").value, program: $("#program").value, proctor_code: $("#pcode").value });
+    const { ok, data } = await post(mode === "register" ? "/api/auth/register" : "/api/auth/login", body);
+    btn.disabled = false;
+    if (!ok) { $("#err").textContent = data.error || "Something went wrong."; return; }
+    location.href = data.user.role === "proctor" ? "/proctor" : (next && !next.startsWith("/proctor") ? next : "/");
+  }
+  $("#go").onclick = submit;
+  document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") submit(); });
+  paint();
+</script>
+</body>
+</html>

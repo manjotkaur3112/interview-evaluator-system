@@ -1,0 +1,8 @@
+Tokens and the context window
+A token is the basic unit of text that a language model processes, usually a word or part of a word. The context window is the maximum number of tokens a model can read and generate in one request. Text beyond the context window is ignored, so long conversations must be summarised or split into chunks.
+
+Self-attention
+Self-attention is the mechanism that lets a transformer weigh how much each word in a sentence matters for understanding every other word. It computes attention scores between all pairs of tokens, which allows the model to capture long range dependencies. Because the scores are computed in parallel, transformers train much faster than recurrent networks.
+
+Temperature and sampling
+Temperature is a setting that controls how random a language model's output is. A low temperature gives focused and repeatable answers, while a high temperature gives more varied and creative answers. Setting the temperature to zero makes the output almost deterministic.

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exam room | Interview Answer Evaluator</title>
+<link rel="stylesheet" href="/static/ui.css">
+<style>
+  .wrap { max-width: 860px; margin: 0 auto; padding: 24px 20px 70px; }
+  .join { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end; }
+  .join input { font: 800 22px ui-monospace, Consolas, monospace; letter-spacing: .3em; text-transform: uppercase; text-align: center; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .exam-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .exam-row:last-child { border: 0; }
+  .notice { margin: 14px 0; padding: 10px 14px; border-radius: 12px; background: var(--warn-bg); color: var(--warn); font-size: 13.5px; }
+  .big { font-size: 56px; line-height: 1; margin: 6px 0; }
+  .items li { margin: 8px 0; }
+  #cam { display: grid; grid-template-columns: 112px 1fr; gap: 12px; align-items: center; }
+  #cam-copy { min-width: 0; }
+  #cam-v { width: 112px; height: 84px; object-fit: cover; border-radius: 10px; background: #111; }
+  @media (max-width: 520px) { #cam { grid-template-columns: 88px 1fr; } #cam-v { width: 88px; height: 66px; } }
+</style>
+</head>
+<body>
+<div class="bar" id="bar"></div>
+<div class="wrap">
+  <section id="lobby" class="hidden">
+    <div class="card">
+      <h2>Join a live exam</h2>
+      <p class="muted small" style="margin-top:-6px">Enter the 6-character code from your proctor.</p>
+      <div class="join"><div><label for="code" style="margin-top:0">Exam code</label><input id="code" maxlength="6" placeholder="ABC234" autocomplete="off"></div>
+        <button class="btn primary" id="join" type="button">Join</button></div>
+      <div class="form-error" id="join-err" role="alert"></div>
+    </div>
+    <div class="card"><h2>My exams</h2><div id="mine"><p class="muted">Loading...</p></div></div>
+    <p class="muted small" style="text-align:center;margin-top:18px"><a href="/">Back to practice and mock interviews</a></p>
+  </section>
+
+  <section id="room" class="hidden">
+    <div class="card">
+      <div class="row"><div><h2 id="r-title" style="margin:0"></h2><span class="muted small" id="r-sub"></span></div><span class="timer" id="r-timer">--:--</span></div>
+      <div class="steps" id="r-steps" aria-hidden="true"></div>
+      <div id="cam" class="notice hidden" style="background:var(--info-bg);color:var(--accent-2)">
+        <video id="cam-v" class="hidden" muted playsinline></video>
+        <div id="cam-copy"><b>Live camera check</b><div class="small" style="margin-top:3px">When connected, your live video is visible to the proctor. It is not recorded or uploaded.</div>
+          <div class="row" style="margin-top:7px;justify-content:flex-start"><button class="btn primary sm" id="cam-on" type="button">Turn on camera</button><span id="cam-s" class="small"></span></div>
+        </div>
+      </div>
+      <div class="qcard" id="r-q"></div>
+      <div class="row" style="margin-top:14px"><label for="r-answer" style="margin:0">Your answer</label>
+        <button class="mic hidden" id="r-mic" type="button">🎤 Speak your answer</button></div>
+      <textarea id="r-answer" style="margin-top:6px" placeholder="Answer in your own words..." spellcheck="true"></textarea>
+      <div class="row small muted" style="margin-top:6px"><span id="r-wc">0 words</span><span>Paste, copy and tab switches are recorded for your proctor.</span></div>
+      <div id="r-warn" class="notice hidden" role="alert"></div>
+      <div class="row" style="margin-top:14px"><button class="btn primary" id="r-submit" type="button">Submit answer</button>
+        <button class="btn ghost" id="r-finish" type="button">Finish exam</button></div>
+      <div class="form-error" id="r-err" role="alert"></div>
+    </div>
+  </section>
+
+  <section id="done" class="hidden"><div class="card" id="done-card" style="text-align:center"></div></section>
+</div>
+
+<script src="/static/common.js?v=rtc-session"></script>
+<script>
+  let user = null, exam = null, state = null, remaining = 0, qShown = 0, tick = null, beat = null, syncing = null;
+
+  const show = (id) => { for (const s of ["lobby", "room", "done"]) $("#" + s).classList.toggle("hidden", s !== id); };
+
+  async function lobby() {
+    clearInterval(tick); clearInterval(beat); clearInterval(syncing); stopCamera(); exam = null; show("lobby");
+    const { data } = await api("/api/my/exams");
+    $("#mine").innerHTML = Array.isArray(data) && data.length ? data.map((e) => `<div class="exam-row"><div><b>${esc(e.title)}</b><div class="muted small">${e.answered}/${e.total} answered &middot; ${e.duration_min} min</div></div>
+        <div>${e.finished ? `<span class="badge good">Finished</span> <button class="btn secondary sm" data-res="${esc(e.id)}">Result</button>` : `<button class="btn primary sm" data-resume="${esc(e.id)}">Resume</button>`}</div></div>`).join("")
+      : `<div class="empty">You have not joined any exam yet.</div>`;
+  }
+  $("#mine").addEventListener("click", async (e) => {
+    if (e.target.dataset.resume) { const { ok, data } = await api(`/api/exams/${e.target.dataset.resume}/state`); if (ok) enter(data); }
+    if (e.target.dataset.res) { const { data } = await api(`/api/exams/${e.target.dataset.res}/my-result`); finishedView(data, e.target.dataset.res); }
+  });
+
+  $("#join").onclick = async () => {
+    $("#join-err").textContent = "";
+    const { ok, data } = await post("/api/exams/join", { code: $("#code").value });
+    if (!ok) { $("#join-err").textContent = data.error || "Could not join."; return; }
+    enter(data);
+  };
+  $("#code").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#join").click(); });
+
+  async function enter(s) {
+    state = s; exam = s.exam;
+    if (s.done) return completed();
+    show("room"); paintQuestion(); startClocks();
+    $("#cam").classList.remove("hidden");
+    await startCamera();
+    await startStudentRtc();
+  }
+
+  // ---- optional camera check: frames are analysed in this browser only; only event labels are sent
+  let camStream = null, camTimer = null, camRun = { type: null, n: 0 }, camSent = {};
+  function camReport(type) {
+    const now = Date.now(); if (now - (camSent[type] || 0) < 15000) return; camSent[type] = now;
+    post(`/api/exams/${exam.id}/event`, { type });
+  }
+  function stopCamera() {
+    clearInterval(camTimer); clearInterval(rtcPoll); if (studentRtc) { studentRtc.close(); studentRtc = null; }
+    if (camStream) camStream.getTracks().forEach((t) => t.stop()); camStream = null;
+    $("#cam-v").classList.add("hidden"); $("#cam-on").classList.remove("hidden");
+  }
+  async function startCamera() {
+    try { camStream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 } }); }
+    catch (e) {
+      const unavailable = "Camera unavailable. Allow camera access in your browser; your proctor will see that the camera is off.";
+      $("#cam-s").textContent = unavailable;
+      $("#cam-on").classList.remove("hidden");
+      camReport("camera_off");
+      return;
+    }
+    if (studentRtc) camStream.getTracks().forEach((track) => studentRtc.addTrack(track, camStream));
+    const v = $("#cam-v"); v.srcObject = camStream; v.classList.remove("hidden"); try { await v.play(); } catch (e) { /* autoplay */ }
+    $("#cam-on").classList.add("hidden");
+    const detector = "FaceDetector" in window ? new FaceDetector({ fastMode: true, maxDetectedFaces: 3 }) : null;
+    $("#cam-s").textContent = detector ? "Camera on. Live view is available to the proctor." : "Camera on. Live view is available; browser face detection is not supported.";
+    camReport("camera_on");
+    camStream.getVideoTracks()[0].addEventListener("ended", () => { camReport("camera_off"); $("#cam-s").textContent = "Camera stopped. Your proctor has been notified."; });
+    const c = document.createElement("canvas"); c.width = 64; c.height = 48; const g = c.getContext("2d", { willReadFrequently: true });
+    clearInterval(camTimer);
+    camTimer = setInterval(async () => {
+      if (document.hidden || v.readyState < 2) return;
+      g.drawImage(v, 0, 0, 64, 48); const px = g.getImageData(0, 0, 64, 48).data; let sum = 0;
+      for (let i = 0; i < px.length; i += 4) sum += px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114;
+      let bad = null;
+      if (sum / (px.length / 4) < 18) bad = "camera_off";                 // lens covered or black frame
+      else if (detector) { try { const f = await detector.detect(v); bad = f.length === 0 ? "no_face" : f.length > 1 ? "multi_face" : null; } catch (e) { /* ignore */ } }
+      if (bad) { camRun = { type: bad, n: camRun.type === bad ? camRun.n + 1 : 1 }; if (camRun.n >= 2) camReport(bad); }  // two checks in a row, no single glitches
+      else { camRun = { type: null, n: 0 }; camReport("camera_on"); }
+    }, 3000);
+  }
+  $("#cam-on").onclick = async () => { await startCamera(); await startStudentRtc(); };
+
+  let studentRtc = null, rtcPoll = null, studentRtcPolling = false, studentRtcConfig = null, studentRtcSession = null;
+  async function sendRtcSignal(kind, payload, session) {
+    if (!exam) return;
+    const result = await post(`/api/exams/${exam.id}/rtc/signal`, { kind, payload, session });
+    if (!result.ok) throw new Error(result.data.error || "Could not send camera signal.");
+  }
+  async function startStudentRtc() {
+    clearInterval(rtcPoll);
+    if (!exam.camera || !camStream || !window.RTCPeerConnection) return;
+    if (studentRtc) studentRtc.close();
+    studentRtc = null;
+    studentRtcSession = null;
+    studentRtcPolling = false;
+    const configResult = await api(`/api/exams/${exam.id}/rtc/config`);
+    if (!configResult.ok) {
+      $("#cam-s").textContent = configResult.data.error || "Could not configure live camera.";
+      return;
+    }
+    studentRtcConfig = { iceServers: configResult.data.iceServers };
+    const makePeer = () => {
+      const peer = new RTCPeerConnection(studentRtcConfig);
+      camStream.getTracks().forEach((track) => peer.addTrack(track, camStream));
+      peer.onconnectionstatechange = () => {
+        if (peer.connectionState === "connected") $("#cam-s").textContent = "Camera live to your proctor.";
+        else if (peer.connectionState === "failed") $("#cam-s").textContent = "Live view could not connect. Check the network or ask the proctor to retry.";
+      };
+      return peer;
+    };
+    const poll = async () => {
+      if (!exam || studentRtcPolling) return;
+      studentRtcPolling = true;
+      try {
+        const { ok, data } = await api(`/api/exams/${exam.id}/rtc/signal`);
+        if (!ok) {
+          $("#cam-s").textContent = data.error || "Camera signaling is unavailable; retrying...";
+          return;
+        }
+        if (!data.messages) return;
+        for (const msg of data.messages) {
+          if (msg.kind !== "offer" || !msg.session) continue;
+          if (studentRtcSession !== msg.session) {
+            if (studentRtc) studentRtc.close();
+            studentRtcSession = msg.session;
+            studentRtc = makePeer();
+          }
+          const pc = studentRtc;
+          await pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          await waitForIceGathering(pc);
+          await sendRtcSignal("answer", pc.localDescription.toJSON(), msg.session);
+        }
+      } catch (e) {
+        $("#cam-s").textContent = `Live camera setup failed: ${e.message}`;
+      } finally { studentRtcPolling = false; }
+    };
+    rtcPoll = setInterval(() => { poll(); }, 750);
+    await poll();
+  }
+
+  function paintQuestion() {
+    const s = state;
+    $("#r-title").textContent = exam.title;
+    $("#r-sub").textContent = `Question ${s.position + 1} of ${s.total}`;
+    $("#r-steps").innerHTML = Array.from({ length: s.total }, (_, i) => `<i class="${i < s.position ? "done" : i === s.position ? "now" : ""}"></i>`).join("");
+    $("#r-q").textContent = s.question.question;
+    $("#r-answer").value = ""; $("#r-wc").textContent = "0 words"; $("#r-err").textContent = ""; $("#r-answer").focus();
+    qShown = Date.now();
+  }
+
+  function paintTimer() {
+    const el = $("#r-timer"); el.textContent = fmtTime(remaining); el.classList.toggle("low", remaining <= 300);
+    if (remaining <= 0 && exam) sync();
+  }
+  function startClocks() {
+    remaining = state.remaining_seconds; paintTimer();
+    clearInterval(tick); tick = setInterval(() => { remaining = Math.max(0, remaining - 1); paintTimer(); }, 1000);
+    clearInterval(beat); beat = setInterval(() => post(`/api/exams/${exam.id}/event`, { type: "heartbeat" }), 20000);
+    clearInterval(syncing); syncing = setInterval(sync, 15000);  // picks up a proctor closing the exam
+  }
+  async function sync() {
+    if (!exam) return;
+    const { ok, data } = await api(`/api/exams/${exam.id}/state`);
+    if (ok) { remaining = data.remaining_seconds; if (data.done) { state = data; completed(); } }
+  }
+
+  attachDictation($("#r-answer"), $("#r-mic"), (m) => { $("#r-err").textContent = m; });
+  $("#r-answer").addEventListener("input", () => { const n = words($("#r-answer").value); $("#r-wc").textContent = `${n} ${n === 1 ? "word" : "words"}`; });
+
+  $("#r-submit").onclick = async () => {
+    const btn = $("#r-submit"); btn.disabled = true; btn.textContent = "Scoring..."; $("#r-err").textContent = "";
+    const { ok, data } = await post(`/api/exams/${exam.id}/answer`, { answer: $("#r-answer").value, seconds: Math.round((Date.now() - qShown) / 1000) });
+    btn.disabled = false; btn.textContent = "Submit answer";
+    if (!ok) { $("#r-err").textContent = data.error || "Could not submit."; if (data.error && /ended/.test(data.error)) sync(); return; }
+    state = data; remaining = data.remaining_seconds;
+    if (data.done) completed(); else paintQuestion();
+  };
+  $("#r-finish").onclick = async () => {
+    if (!confirm("Finish now? Unanswered questions will be skipped.")) return;
+    const { data } = await post(`/api/exams/${exam.id}/finish`); state = data; completed();
+  };
+
+  async function completed() {
+    clearInterval(tick); clearInterval(beat); clearInterval(syncing); stopCamera();
+    const id = exam.id; const { data } = await api(`/api/exams/${id}/my-result`); finishedView(data, id);
+  }
+  function finishedView(r, id) {
+    show("done");
+    if (!r || r.error) { $("#done-card").innerHTML = `<h2>Exam finished</h2><p class="muted">${esc((r && r.error) || "")}</p><button class="btn secondary" id="back" type="button">Back</button>`; }
+    else if (!r.released) {
+      $("#done-card").innerHTML = `<div class="big">✅</div><h2>Answers submitted</h2><p class="muted">Your proctor will share the results for <b>${esc(r.title)}</b> after reviewing the class.</p><button class="btn secondary" id="back" type="button">Back to my exams</button>`;
+    } else {
+      $("#done-card").innerHTML = `<div class="big num" style="color:${colorFor(r.average ?? 0)}">${r.average ?? "-"}</div><h2>${esc(r.title)}</h2><p class="muted">Your average score</p>
+        <ul class="items" style="text-align:left;padding-left:20px">${r.items.map((i) => `<li><b style="color:${colorFor(i.score)}">${i.score}</b> &nbsp;${esc(i.question)}${i.missed.length ? `<div class="muted small">Revise: ${i.missed.map(esc).join(", ")}</div>` : ""}${i.note ? `<div class="small"><i>Proctor: ${esc(i.note)}</i></div>` : ""}</li>`).join("")}</ul>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px">
+          ${r.certificate ? `<a class="btn primary" href="/api/exams/${esc(id)}/certificate" download>Download certificate</a>` : ""}
+          <button class="btn secondary" id="back" type="button">Back to my exams</button></div>`;
+    }
+    $("#back").onclick = lobby;
+  }
+
+  // ---- integrity signals (logged for the proctor, never blocked)
+  let lastSent = {};
+  function report(type) {
+    if (!exam || $("#room").classList.contains("hidden")) return;
+    const now = Date.now(); if (now - (lastSent[type] || 0) < 1500) return; lastSent[type] = now;
+    post(`/api/exams/${exam.id}/event`, { type });
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { report("tab_hidden"); const w = $("#r-warn"); w.textContent = "You left the exam tab. This has been recorded for your proctor."; w.classList.remove("hidden"); }
+  });
+  $("#r-answer").addEventListener("paste", () => { report("paste"); toast("Paste detected and recorded", true); });
+  document.addEventListener("copy", () => report("copy"));
+
+  (async () => { user = await requireUser("student"); if (!user) return; renderBar(user, `<a class="btn secondary sm" href="/" style="text-decoration:none">Practice</a>`); lobby(); })();
+</script>
+</body>
+</html>

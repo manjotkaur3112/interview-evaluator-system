@@ -1,0 +1,11 @@
+Unit I – Introduction to Generative AI and Large Language Models
+Part A – Subjective Questions (10 Marks Each)
+
+1. Explain what tokens and the context window are in a large language model, and why they matter when API requests exceed the model's context limit.
+Answer: A token is the basic unit of text that a language model reads and writes, usually a word or a piece of a word. The context window is the maximum number of tokens, covering both the prompt and the generated reply, that the model can handle in one request. If a request exceeds the context limit, the extra text is cut off or the API returns an error, so the model loses information. To handle this, shorten or summarise the conversation history, split long documents into chunks, and retrieve only the relevant parts.
+
+2. Compare pre-training, fine-tuning and prompt engineering, and discuss when prompt engineering alone is sufficient.
+Answer: Pre-training trains a model on a very large text collection so that it learns general language patterns. Fine-tuning continues training on a smaller task-specific dataset so the model adapts its behaviour or style to a domain. Prompt engineering changes only the input instructions and examples, with no change to the model weights. Prompt engineering is sufficient when the base model already has the knowledge and only needs clear instructions, because it is cheap and fast. Fine-tuning is needed when the task requires consistent specialised behaviour that prompts cannot achieve.
+
+3. Explain how the temperature parameter affects the output of a large language model and why repeated API requests can give different responses.
+Answer: Temperature is a sampling parameter that controls how random the model's output is. A low temperature makes the model pick the most probable next token, so answers are focused and repeatable. A high temperature flattens the probability distribution, so less likely tokens are chosen and answers become more varied and creative. Because the model samples from a probability distribution, the same prompt can produce different responses on repeated requests unless the temperature is set to zero or a fixed seed is used.

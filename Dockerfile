@@ -7,5 +7,6 @@ RUN pip install --no-cache-dir -r requirements.txt gunicorn \
 COPY . .
 # Models download on first start into /models; mount a volume there to keep them.
 # One worker on purpose: the rate limiter keeps its counters in process memory.
+# Each open proctor board holds one live-stream thread, hence --threads 16.
 EXPOSE 5000
-CMD ["sh", "-c", "gunicorn -w 1 --threads 4 -b 0.0.0.0:${PORT} --timeout 180 app:app"]
+CMD ["sh", "-c", "gunicorn -w 1 --threads 16 -b 0.0.0.0:${PORT} --timeout 180 app:app"]

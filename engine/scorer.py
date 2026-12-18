@@ -15,7 +15,10 @@ import numpy as np
 
 from .backends import ModelHub
 from .clarity import score_clarity
+from .delivery import score_delivery
 from .followup import build_followup
+from .terms import highlight_terms
+from .zeroshot import ZeroShotLabeller
 from .keypoints import KeyPoint, keypoints_for, salient_terms, split_sentences
 from .text import clamp, contains_phrase, shorten, stem_tokens
 
@@ -35,10 +38,35 @@ class AnswerScorer:
         self.bank = {q["id"]: q for q in questions}
         self.judge = judge
         self.llm_weight = llm_weight
+        self.zeroshot = ZeroShotLabeller(hub)
 
-    def public_questions(self) -> list[dict]:
-        return [{k: q[k] for k in ("id", "category", "difficulty", "question")}
-                for q in self.bank.values()]
+    _PUBLIC = ("id", "category", "difficulty", "question")
+
+    def visible(self, qid: str, viewer_id: int | None) -> bool:
+        """Built-in and shared questions are visible to everyone; private ones only to their owner."""
+        q = self.bank.get(qid)
+        return bool(q) and (q.get("owner") is None or q.get("shared") or q.get("owner") == viewer_id)
+
+    def public_questions(self, viewer_id: int | None = None) -> list[dict]:
+        return [{k: q[k] for k in self._PUBLIC} for q in self.bank.values() if self.visible(q["id"], viewer_id)]
+
+    def public(self, qid: str) -> dict | None:
+        """Question text without the reference, whatever its visibility (callers check access)."""
+        q = self.bank.get(qid)
+        return {k: q[k] for k in self._PUBLIC} if q else None
+
+    def add_question(self, q: dict) -> None:
+        """Register a proctor-written question at runtime (also teaches the TF-IDF fallback its words)."""
+        self.bank[q["id"]] = q
+        corpus = getattr(self.hub.embedder, "corpus", None)
+        if isinstance(corpus, list):
+            known = set(corpus)
+            for text in [q["reference"]] + [c.get("description") or c["name"] for c in q.get("concepts") or []]:
+                if text not in known:
+                    corpus.append(text); known.add(text)
+
+    def remove_question(self, qid: str) -> None:
+        self.bank.pop(qid, None)
 
     # ------------------------------------------------------------------ main entry
     def evaluate(self, answer: str, question: dict, custom: bool = False) -> dict:
@@ -88,11 +116,16 @@ class AnswerScorer:
             "models": self.hub.describe(),
             "reference": ref,
             "question": question["question"],
+            "answer": answer,
             "category": question.get("category", "Custom"),
             "off_topic": None if custom else self._off_topic(answer, question["id"]),
             "confidence": self._confidence(active, keypoint_rows, answer, bool(judge and "overall" in judge), local,
                                            judge["overall"] if judge and "overall" in judge else None),
             "followup": build_followup(keypoint_rows, question.get("category", "")),
+            # extra NLP views: informational, they never change the score and never break an evaluation
+            "delivery": self._extra(score_delivery, answer),
+            "highlights": self._extra(highlight_terms, answer, question),
+            "sentence_map": self._extra(self.zeroshot.label, sentences, kps),
         }
         result["feedback"] = self._feedback(result, dims)
         return result
@@ -199,6 +232,14 @@ class AnswerScorer:
                 "note": f"Used {len(found)} of {len(terms)} expected terms", "found": found}
 
     # ------------------------------------------------------------------ extras
+    @staticmethod
+    def _extra(fn, *args):
+        try:
+            return fn(*args)
+        except Exception as exc:  # an optional analysis must never take down the evaluation
+            print(f"[scorer] {getattr(fn, '__name__', 'extra')} failed: {type(exc).__name__}: {exc}")
+            return None
+
     def _confidence(self, active: dict, rows: list, answer: str, has_judge: bool, local: int,
                     judge_score: int | None) -> dict:
         """How much to trust the score: a +/- band driven by model agreement and answer length.

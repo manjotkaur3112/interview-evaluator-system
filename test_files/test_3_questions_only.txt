@@ -1,0 +1,6 @@
+Unit II – Prompt Engineering
+Part A – Subjective Questions
+
+1. What is prompt engineering and why does the wording of a prompt change the quality of a model's response?
+2. Explain the difference between zero-shot prompting and few-shot prompting, with one example of each.
+3. Discuss two techniques that reduce hallucinations in the answers of a large language model.

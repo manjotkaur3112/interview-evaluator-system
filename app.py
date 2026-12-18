@@ -1,7 +1,4 @@
-"""Flask app: Interview Answer Evaluator (CSB306 NLP-03, advanced build).
 
-Run:  python app.py   then open http://127.0.0.1:5000
-"""
 from __future__ import annotations
 
 import csv
@@ -13,9 +10,14 @@ import uuid
 from collections import defaultdict, deque
 from datetime import date
 
-from flask import Flask, Response, jsonify, render_template, request
+from pathlib import Path
 
+from flask import Flask, Response, jsonify, redirect, render_template, request, session
+
+from accounts import init_auth
 from db import Database
+from bank import init_bank
+from exams import init_exams
 from engine import AnswerScorer, ModelHub, load_questions
 from engine.keypoints import auto_keypoints
 from engine.llm import ClaudeJudge
@@ -27,6 +29,23 @@ SESSION_MIN, SESSION_MAX = 3, 10
 MIN_ANSWER_WORDS = 3
 RATE_LIMIT = (30, 60)  # requests per seconds window for /api/evaluate
 COOKIE = "iae_cid"
+
+
+def _persisted_secret(db_path: str) -> str:
+    """Stable signing key next to the database, so logins survive restarts."""
+    import secrets
+    if db_path == ":memory:":
+        return secrets.token_hex(32)
+    f = Path(db_path).with_name("secret.key")
+    try:
+        if f.exists():
+            return f.read_text().strip()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        key = secrets.token_hex(32)
+        f.write_text(key)
+        return key
+    except OSError:
+        return secrets.token_hex(32)
 
 
 def build_judge():
@@ -41,7 +60,7 @@ def build_judge():
 
 def create_app(scorer: AnswerScorer | None = None, db_path: str | None = None) -> Flask:
     app = Flask(__name__)
-    app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
+    app.config["MAX_CONTENT_LENGTH"] = 256 * 1024  # long notes files; answers are capped separately
 
     questions = load_questions()
     if scorer is None:
@@ -50,9 +69,23 @@ def create_app(scorer: AnswerScorer | None = None, db_path: str | None = None) -
         scorer = AnswerScorer(hub, questions, judge=build_judge(),
                               llm_weight=float(os.getenv("LLM_WEIGHT", "0.35")))
     db = Database(db_path or os.getenv("DB_PATH", os.path.join(app.instance_path, "attempts.db")))
+    for saved in db.list_questions():  # proctor-written questions survive restarts
+        scorer.add_question(saved)
     hits: dict[str, deque] = defaultdict(deque)
 
+    app.secret_key = os.getenv("SECRET_KEY") or _persisted_secret(db.path)
+    app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                      SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE") == "1",
+                      PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 7)
+
+    def viewer_id() -> int | None:
+        return session.get("uid")
+
     def client_id() -> str:
+        """Signed-in users keep their progress under their account; guests under an anonymous cookie."""
+        uid = session.get("uid")
+        if uid:
+            return f"u{uid}"
         return request.cookies.get(COOKIE) or request.environ.setdefault("iae.cid", uuid.uuid4().hex)
 
     @app.after_request
@@ -64,8 +97,24 @@ def create_app(scorer: AnswerScorer | None = None, db_path: str | None = None) -
     def error(msg: str, status: int = 400):
         return jsonify({"error": msg}), status
 
+    @app.errorhandler(413)
+    def too_large(_e):
+        return error("That request is too large (the limit is 256 KB). Use a shorter file or split it.", 413)
+
+    @app.errorhandler(404)
+    def not_found(e):
+        return error("Not found.", 404) if request.path.startswith("/api/") else e
+
+    @app.errorhandler(500)
+    def server_error(e):
+        # the traceback is already logged by Flask; API clients always get JSON they can show
+        return error("Something went wrong on the server. Check the server log.", 500) if request.path.startswith("/api/") else e
+
     @app.get("/")
     def index():
+        u = current_user()
+        if u and u["role"] == "proctor":
+            return redirect("/proctor")
         return render_template("index.html")
 
     @app.get("/api/config")
@@ -80,7 +129,7 @@ def create_app(scorer: AnswerScorer | None = None, db_path: str | None = None) -
 
     @app.get("/api/questions")
     def list_questions():
-        return jsonify(scorer.public_questions())
+        return jsonify(scorer.public_questions(viewer_id()))
 
     def throttled(cid: str) -> bool:
         now, window = time.time(), hits[cid]
@@ -89,6 +138,16 @@ def create_app(scorer: AnswerScorer | None = None, db_path: str | None = None) -
         if len(window) >= RATE_LIMIT[0]:
             return True
         window.append(now)
+        return False
+
+    def limited(key: str, n: int, window: int) -> bool:
+        """Generic in-memory limiter: more than n hits per `window` seconds under `key`."""
+        now, q = time.time(), hits[key]
+        while q and now - q[0] > window:
+            q.popleft()
+        if len(q) >= n:
+            return True
+        q.append(now)
         return False
 
     def check_answer(data: dict):
@@ -138,6 +197,8 @@ def create_app(scorer: AnswerScorer | None = None, db_path: str | None = None) -
             result = scorer.evaluate(answer, q, custom=True)
         else:
             q = scorer.bank.get(data.get("question_id"))
+            if q is not None and not scorer.visible(q["id"], viewer_id()):
+                q = None
             if q is None:
                 return error("Unknown question. Pick one from the list.", 404)
             result = scorer.evaluate(answer, q)
@@ -165,7 +226,7 @@ def create_app(scorer: AnswerScorer | None = None, db_path: str | None = None) -
         cid = client_id()
         seen = db.attempted_ids(cid)
         stats = db.analytics(cid)["categories"]
-        public = scorer.public_questions()
+        public = scorer.public_questions(viewer_id())
         due = db.due_reviews(cid, date.today().isoformat())
         for item in due:  # spaced repetition beats everything else
             q = next((x for x in public if x["id"] == item["question_id"]), None)
@@ -189,7 +250,7 @@ def create_app(scorer: AnswerScorer | None = None, db_path: str | None = None) -
     # ------------------------------------------------------------------ spaced repetition
     @app.get("/api/review/due")
     def review_due():
-        public = {q["id"]: q for q in scorer.public_questions()}
+        public = {q["id"]: q for q in scorer.public_questions(viewer_id())}
         due = [dict(public[d["question_id"]], last_score=d["last_score"], due=d["due"])
                for d in db.due_reviews(client_id(), date.today().isoformat()) if d["question_id"] in public]
         return jsonify({"count": len(due), "questions": due})
@@ -200,7 +261,7 @@ def create_app(scorer: AnswerScorer | None = None, db_path: str | None = None) -
         done = pos >= len(plan)
         q = None
         if not done:
-            q = next(x for x in scorer.public_questions() if x["id"] == plan[pos])
+            q = scorer.public(plan[pos])
         return {"session_id": sess["id"], "total": len(plan), "position": pos, "done": done, "question": q}
 
     @app.post("/api/session/start")
@@ -213,7 +274,7 @@ def create_app(scorer: AnswerScorer | None = None, db_path: str | None = None) -
             return error("count must be a number.")
         n = max(SESSION_MIN, min(SESSION_MAX, n))
         category = data.get("category") or None
-        public = scorer.public_questions()
+        public = scorer.public_questions(viewer_id())
         if category and category not in {q["category"] for q in public}:
             return error("Unknown topic.", 404)
         stats = [c["category"] for c in db.analytics(cid)["categories"] if c["category"] != "Custom"]
@@ -276,11 +337,16 @@ def create_app(scorer: AnswerScorer | None = None, db_path: str | None = None) -
         return Response(buf.getvalue(), mimetype="text/csv",
                         headers={"Content-Disposition": "attachment; filename=interview_attempts.csv"})
 
+    current_user, login_required = init_auth(app, db, error, limited)
+    init_bank(app, db, scorer, error, limited, current_user, login_required)
+    init_exams(app, db, scorer, error, limited, check_answer, current_user, login_required)
     return app
 
 
 app = create_app() if os.getenv("IAE_LAZY") != "1" else None
 
 if __name__ == "__main__":
+    if not os.getenv("PROCTOR_CODE"):
+        print("[auth] Proctor sign-up code is the default 'proctor123'. Set PROCTOR_CODE before sharing this app.")
     app.run(host="127.0.0.1", port=int(os.getenv("PORT", "5000")),
             debug=os.getenv("FLASK_DEBUG", "0") == "1")

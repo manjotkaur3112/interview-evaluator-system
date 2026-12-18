@@ -30,7 +30,36 @@ CREATE TABLE IF NOT EXISTS sessions (
     started_at TEXT NOT NULL DEFAULT (datetime('now')), finished_at TEXT
 );
 """
-MIGRATIONS = {"session_id": "TEXT", "gaps": "TEXT", "band": "INTEGER", "seconds": "INTEGER"}
+SCHEMA += """
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('student', 'proctor')), password_hash TEXT NOT NULL,
+    reg_no TEXT, section TEXT, program TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS exams (
+    id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, proctor_id INTEGER NOT NULL, title TEXT NOT NULL,
+    plan TEXT NOT NULL, duration_min INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'open',
+    show_results INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')), closed_at TEXT,
+    camera INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS participants (
+    exam_id TEXT NOT NULL, user_id INTEGER NOT NULL, started_at TEXT NOT NULL DEFAULT (datetime('now')),
+    last_seen TEXT NOT NULL DEFAULT (datetime('now')), position INTEGER NOT NULL DEFAULT 0, finished_at TEXT,
+    PRIMARY KEY (exam_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS exam_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, exam_id TEXT NOT NULL, user_id INTEGER NOT NULL, type TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_events_exam ON exam_events (exam_id, user_id);
+CREATE TABLE IF NOT EXISTS custom_questions (
+    id TEXT PRIMARY KEY, owner_id INTEGER NOT NULL, category TEXT NOT NULL, difficulty TEXT NOT NULL,
+    question TEXT NOT NULL, reference TEXT NOT NULL, concepts TEXT NOT NULL DEFAULT '[]',
+    shared INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+"""
+MIGRATIONS = {"session_id": "TEXT", "gaps": "TEXT", "band": "INTEGER", "seconds": "INTEGER",
+              "final_score": "INTEGER", "note": "TEXT"}
 
 
 class Database:
@@ -45,6 +74,8 @@ class Database:
             for col, typ in MIGRATIONS.items():  # lightweight migration for older databases
                 if col not in have:
                     c.execute(f"ALTER TABLE attempts ADD COLUMN {col} {typ}")
+            if "camera" not in {r["name"] for r in c.execute("PRAGMA table_info(exams)")}:
+                c.execute("ALTER TABLE exams ADD COLUMN camera INTEGER NOT NULL DEFAULT 0")
 
     def _conn(self) -> sqlite3.Connection:
         conn = self._memory_conn or sqlite3.connect(self.path)
@@ -166,3 +197,169 @@ class Database:
             rows = c.execute("SELECT question_id, overall FROM attempts WHERE client_id=? ORDER BY id",
                              (client_id,)).fetchall()
         return {r["question_id"]: r["overall"] for r in rows}
+
+    # ------------------------------------------------------------------ users
+    def create_user(self, username: str, name: str, role: str, password_hash: str,
+                    reg_no: str | None = None, section: str | None = None, program: str | None = None) -> int:
+        """Raises sqlite3.IntegrityError when the username is taken."""
+        with self._conn() as c:
+            return c.execute("INSERT INTO users (username, name, role, password_hash, reg_no, section, program)"
+                             " VALUES (?,?,?,?,?,?,?)",
+                             (username, name, role, password_hash, reg_no, section, program)).lastrowid
+
+    def get_user(self, user_id: int) -> dict | None:
+        with self._conn() as c:
+            r = c.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        return dict(r) if r else None
+
+    def get_user_by_username(self, username: str) -> dict | None:
+        with self._conn() as c:
+            r = c.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
+        return dict(r) if r else None
+
+    # ------------------------------------------------------------------ exams
+    def create_exam(self, exam_id: str, code: str, proctor_id: int, title: str, plan: list[str],
+                    duration_min: int, show_results: bool, camera: bool = False) -> None:
+        with self._conn() as c:
+            c.execute("INSERT INTO exams (id, code, proctor_id, title, plan, duration_min, show_results, camera)"
+                      " VALUES (?,?,?,?,?,?,?,?)",
+                      (exam_id, code, proctor_id, title, json.dumps(plan), duration_min, int(show_results), int(camera)))
+
+    @staticmethod
+    def _exam(r) -> dict | None:
+        if not r:
+            return None
+        d = dict(r)
+        d["plan"] = json.loads(d["plan"])
+        d["show_results"] = bool(d["show_results"])
+        d["camera"] = bool(d.get("camera"))
+        return d
+
+    def get_exam(self, exam_id: str) -> dict | None:
+        with self._conn() as c:
+            return self._exam(c.execute("SELECT * FROM exams WHERE id=?", (exam_id,)).fetchone())
+
+    def get_exam_by_code(self, code: str) -> dict | None:
+        with self._conn() as c:
+            return self._exam(c.execute("SELECT * FROM exams WHERE code=?", (code,)).fetchone())
+
+    def code_exists(self, code: str) -> bool:
+        return self.get_exam_by_code(code) is not None
+
+    def list_exams(self, proctor_id: int) -> list[dict]:
+        with self._conn() as c:
+            rows = c.execute("SELECT e.*, (SELECT COUNT(*) FROM participants p WHERE p.exam_id=e.id) AS joined,"
+                             " (SELECT COUNT(*) FROM participants p WHERE p.exam_id=e.id AND p.finished_at IS NOT NULL) AS submitted"
+                             " FROM exams e WHERE proctor_id=? ORDER BY created_at DESC, rowid DESC", (proctor_id,)).fetchall()
+        return [self._exam(r) for r in rows]
+
+    def set_exam_status(self, exam_id: str, status: str) -> None:
+        with self._conn() as c:
+            c.execute("UPDATE exams SET status=?, closed_at=CASE WHEN ?='closed' THEN datetime('now') ELSE NULL END WHERE id=?",
+                      (status, status, exam_id))
+
+    def set_show_results(self, exam_id: str, show: bool) -> None:
+        with self._conn() as c:
+            c.execute("UPDATE exams SET show_results=? WHERE id=?", (int(show), exam_id))
+
+    def exams_for_student(self, user_id: int) -> list[dict]:
+        with self._conn() as c:
+            rows = c.execute("SELECT e.*, p.position, p.finished_at AS p_finished FROM exams e JOIN participants p"
+                             " ON p.exam_id=e.id WHERE p.user_id=? ORDER BY p.started_at DESC", (user_id,)).fetchall()
+        return [self._exam(r) | {"position": r["position"], "p_finished": r["p_finished"]} for r in rows]
+
+    # ------------------------------------------------------------------ participants and events
+    def join_exam(self, exam_id: str, user_id: int) -> None:
+        with self._conn() as c:
+            c.execute("INSERT OR IGNORE INTO participants (exam_id, user_id) VALUES (?,?)", (exam_id, user_id))
+
+    def get_participant(self, exam_id: str, user_id: int) -> dict | None:
+        with self._conn() as c:
+            r = c.execute("SELECT * FROM participants WHERE exam_id=? AND user_id=?", (exam_id, user_id)).fetchone()
+        return dict(r) if r else None
+
+    def touch_participant(self, exam_id: str, user_id: int) -> None:
+        with self._conn() as c:
+            c.execute("UPDATE participants SET last_seen=datetime('now') WHERE exam_id=? AND user_id=?", (exam_id, user_id))
+
+    def advance_participant(self, exam_id: str, user_id: int, position: int, finished: bool) -> None:
+        with self._conn() as c:
+            c.execute("UPDATE participants SET position=?, last_seen=datetime('now'),"
+                      " finished_at=CASE WHEN ? AND finished_at IS NULL THEN datetime('now') ELSE finished_at END"
+                      " WHERE exam_id=? AND user_id=?", (position, int(finished), exam_id, user_id))
+
+    def finish_participant(self, exam_id: str, user_id: int) -> None:
+        with self._conn() as c:
+            c.execute("UPDATE participants SET finished_at=COALESCE(finished_at, datetime('now')) WHERE exam_id=? AND user_id=?",
+                      (exam_id, user_id))
+
+    def exam_participants(self, exam_id: str) -> list[dict]:
+        with self._conn() as c:
+            rows = c.execute("SELECT p.*, u.username, u.name, u.reg_no, u.section, u.program FROM participants p"
+                             " JOIN users u ON u.id=p.user_id WHERE p.exam_id=? ORDER BY u.name", (exam_id,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def exam_attempts(self, exam_id: str) -> list[dict]:
+        with self._conn() as c:
+            rows = c.execute("SELECT * FROM attempts WHERE session_id=? ORDER BY id", (exam_id,)).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["user_id"] = int(d["client_id"][1:]) if d["client_id"].startswith("u") and d["client_id"][1:].isdigit() else None
+            d["gaps"] = json.loads(d["gaps"]) if d.get("gaps") else []
+            out.append(d)
+        return out
+
+    def add_event(self, exam_id: str, user_id: int, etype: str) -> None:
+        with self._conn() as c:
+            c.execute("INSERT INTO exam_events (exam_id, user_id, type) VALUES (?,?,?)", (exam_id, user_id, etype))
+
+    def count_events(self, exam_id: str, user_id: int) -> int:
+        with self._conn() as c:
+            return c.execute("SELECT COUNT(*) FROM exam_events WHERE exam_id=? AND user_id=?", (exam_id, user_id)).fetchone()[0]
+
+    def exam_events(self, exam_id: str, user_id: int | None = None) -> list[dict]:
+        with self._conn() as c:
+            if user_id is None:
+                rows = c.execute("SELECT * FROM exam_events WHERE exam_id=? ORDER BY id", (exam_id,)).fetchall()
+            else:
+                rows = c.execute("SELECT * FROM exam_events WHERE exam_id=? AND user_id=? ORDER BY id", (exam_id, user_id)).fetchall()
+        return [dict(r) for r in rows]
+
+    def set_final(self, attempt_id: int, exam_id: str, score: int | None, note: str | None) -> bool:
+        with self._conn() as c:
+            cur = c.execute("UPDATE attempts SET final_score=?, note=? WHERE id=? AND session_id=?",
+                            (score, note, attempt_id, exam_id))
+            return cur.rowcount > 0
+
+    # ------------------------------------------------------------------ proctor-written questions
+    @staticmethod
+    def _cq(r) -> dict:
+        d = dict(r)
+        d["concepts"], d["shared"], d["owner"] = json.loads(d["concepts"]), bool(d["shared"]), d.pop("owner_id")
+        return d
+
+    def create_question(self, q: dict) -> None:
+        with self._conn() as c:
+            c.execute("INSERT INTO custom_questions (id, owner_id, category, difficulty, question, reference, concepts, shared)"
+                      " VALUES (?,?,?,?,?,?,?,?)", (q["id"], q["owner"], q["category"], q["difficulty"], q["question"],
+                                                    q["reference"], json.dumps(q["concepts"]), int(q["shared"])))
+
+    def update_question(self, q: dict) -> bool:
+        with self._conn() as c:
+            cur = c.execute("UPDATE custom_questions SET category=?, difficulty=?, question=?, reference=?, concepts=?, shared=?"
+                            " WHERE id=? AND owner_id=?", (q["category"], q["difficulty"], q["question"], q["reference"],
+                                                           json.dumps(q["concepts"]), int(q["shared"]), q["id"], q["owner"]))
+            return cur.rowcount > 0
+
+    def delete_question(self, qid: str, owner_id: int) -> bool:
+        with self._conn() as c:
+            return c.execute("DELETE FROM custom_questions WHERE id=? AND owner_id=?", (qid, owner_id)).rowcount > 0
+
+    def list_questions(self) -> list[dict]:
+        with self._conn() as c:
+            return [self._cq(r) for r in c.execute("SELECT * FROM custom_questions ORDER BY created_at, rowid").fetchall()]
+
+    def question_in_exam(self, qid: str) -> bool:
+        with self._conn() as c:
+            return c.execute("SELECT COUNT(*) FROM exams WHERE plan LIKE ?", (f'%"{qid}"%',)).fetchone()[0] > 0
