@@ -151,15 +151,23 @@ class ModelHub:
                 embedder = SbertEmbedder(os.getenv("SBERT_MODEL", "all-MiniLM-L6-v2"))
             except Exception as exc:
                 notes.append(f"SBERT unavailable ({type(exc).__name__}); using TF-IDF.")
-            if embedder is not None and not light:
-                try:
-                    cross = CrossEncoderSim(os.getenv("CROSS_ENCODER_MODEL", "cross-encoder/stsb-roberta-base"))
-                except Exception as exc:
-                    notes.append(f"Cross-encoder unavailable ({type(exc).__name__}).")
-                try:
-                    nli = NliModel(os.getenv("NLI_MODEL", "cross-encoder/nli-deberta-v3-small"))
-                except Exception as exc:
-                    notes.append(f"NLI model unavailable ({type(exc).__name__}).")
+            if embedder is not None:
+                if light:
+                    notes.append("LIGHT_MODE enabled: Cross-encoder and NLI disabled.")
+                else:
+                    try:
+                        cross = CrossEncoderSim(
+                            os.getenv("CROSS_ENCODER_MODEL", "cross-encoder/stsb-roberta-base")
+                        )
+                    except Exception as exc:
+                        notes.append(f"Cross-encoder unavailable ({type(exc).__name__}).")
+            
+                    try:
+                        nli = NliModel(
+                            os.getenv("NLI_MODEL", "cross-encoder/nli-deberta-v3-small")
+                        )
+                    except Exception as exc:
+                        notes.append(f"NLI model unavailable ({type(exc).__name__}).")
         if embedder is None:
             embedder = TfidfEmbedder(corpus)
         for n in notes:
