@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_engine import GOOD, WEAK, FakeNli, create_app, make_scorer  # noqa: E402
 
-from engine.proctor import (fast_answer, group_alerts, histogram, live_summary, risk, similarity_alerts)  # noqa: E402
+from backend.engine.proctor import (fast_answer, group_alerts, histogram, live_summary, risk, similarity_alerts)  # noqa: E402
 
 PW = "correct-horse-1"
 

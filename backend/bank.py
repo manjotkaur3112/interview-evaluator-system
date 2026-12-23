@@ -6,8 +6,8 @@ import uuid
 
 from flask import jsonify, request
 
-from engine.keywords import enrich_concepts, extract_keywords
-from engine.qgen import MAX_NOTES_CHARS, draft_questions
+from .engine.keywords import enrich_concepts, extract_keywords
+from .engine.qgen import MAX_NOTES_CHARS, draft_questions
 
 DIFFICULTIES = ("Easy", "Medium", "Hard")
 MAX_PER_PROCTOR = 200

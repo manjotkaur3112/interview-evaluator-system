@@ -13,7 +13,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("PROCTOR_CODE", "proctor123")
-import app as appmod  # noqa: E402
+from backend import app as appmod  # noqa: E402
 
 PW = "demo-pass-123"
 STUDENTS = [("asha", "Asha Verma", "12301001", "K22AB"), ("ravi", "Ravi Kumar", "12301002", "K22AB"),
@@ -56,7 +56,7 @@ def main():
     exam = prof.post("/api/exams", json={"title": "Demo viva: mixed topics", "count": 5, "duration_min": 40, "show_results": False}).get_json()
     ref = {}
     import json
-    for q in json.load(open(os.path.join(os.path.dirname(__file__), "..", "data", "questions.json"), encoding="utf-8")):
+    for q in json.load(open(os.path.join(os.path.dirname(__file__), "..", "backend", "data", "questions.json"), encoding="utf-8")):
         ref[q["id"]] = q["reference"]
 
     plans = {"asha": ("good", 5), "ravi": ("ok", 5), "simran": ("good", 4), "arjun": ("weak", 3),

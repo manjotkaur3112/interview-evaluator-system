@@ -8,7 +8,7 @@ of NLP models and shows the evidence behind every score.
 ```bash
 python -m venv venv
 venv\Scripts\activate                     # macOS/Linux: source venv/bin/activate
-pip install -r requirements.txt
+pip install -r backend/requirements.txt
 python -m spacy download en_core_web_sm   # optional, better sentence splitting
 python app.py                             # http://127.0.0.1:5000
 ```
@@ -127,19 +127,10 @@ accounts.py            sign-up, sign-in, role guards (student / proctor)
 exams.py               live exam rooms: create, join, answer, events, live board, overrides, export
 engine/proctor.py      integrity risk, similarity alerts, live summary
 scripts/seed_demo.py   demo class for presentations
-static/, templates/    ui.css + common.js; auth, exam, proctor and practice pages
-app.py                 app factory and API (evaluate, history, analytics, next, sessions, review, export)
-db.py                  SQLite persistence, spaced-repetition state, sessions (auto-migrates old databases)
-engine/srs.py          SM-2 style review scheduling
-engine/planner.py      mock-interview planning and the session report
-engine/followup.py     offline follow-up question generator
-engine/backends.py     SBERT, TF-IDF fallback, cross-encoder, NLI, ModelHub
-engine/keypoints.py    question loading, key-point and term extraction (spaCy)
-engine/scorer.py       ensemble scoring, evidence, alerts, feedback
-engine/clarity.py      clarity metrics
-engine/llm.py          optional Claude judge
-data/questions.json    14 questions with reference answers and key points
-data/labeled_answers.csv   tiny seed set for the benchmark (replace with real labels)
+backend/               Flask API, authentication, exams, database, NLP engine, question data and requirements
+frontend/static/       ui.css + common.js
+frontend/templates/    auth, exam, proctor and practice pages
+app.py                 root compatibility entry point (`python app.py`)
 scripts/benchmark.py   Pearson / Spearman / MAE against human scores
 tests/                 python -m unittest discover -s tests -v
 ```

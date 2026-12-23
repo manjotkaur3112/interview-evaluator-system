@@ -5,7 +5,7 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_engine import FakeNli, create_app, make_scorer  # noqa: E402
 
-from engine.proctor import EVENT_TYPES, risk  # noqa: E402
+from backend.engine.proctor import EVENT_TYPES, risk  # noqa: E402
 
 PW = "correct-horse-1"
 
@@ -97,7 +97,7 @@ class CameraTests(unittest.TestCase):
                     " plan TEXT NOT NULL, duration_min INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'open',"
                     " show_results INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')), closed_at TEXT)")
         con.commit(); con.close()
-        import db as dbmod
+        from backend import db as dbmod
         dbmod.Database(os.path.join(self.tmp.name, "old.db"))
         cols = {r[1] for r in sqlite3.connect(os.path.join(self.tmp.name, "old.db")).execute("PRAGMA table_info(exams)")}
         self.assertIn("camera", cols)

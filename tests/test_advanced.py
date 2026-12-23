@@ -5,9 +5,9 @@ from datetime import date
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_engine import GOOD, QS, WEAK, FakeNli, create_app, make_scorer  # noqa: E402
 
-from engine.followup import build_followup  # noqa: E402
-from engine.planner import build_report, plan_session, readiness  # noqa: E402
-from engine.srs import next_state, quality_from_score  # noqa: E402
+from backend.engine.followup import build_followup  # noqa: E402
+from backend.engine.planner import build_report, plan_session, readiness  # noqa: E402
+from backend.engine.srs import next_state, quality_from_score  # noqa: E402
 
 
 class SrsTests(unittest.TestCase):
@@ -66,8 +66,8 @@ class FollowupAndConfidenceTests(unittest.TestCase):
 
     def test_judge_disagreement_widens_band(self):
         from test_engine import FakeJudge
-        from engine import AnswerScorer, ModelHub
-        from engine.backends import TfidfEmbedder
+        from backend.engine import AnswerScorer, ModelHub
+        from backend.engine.backends import TfidfEmbedder
         from test_engine import CORPUS
         hub = ModelHub(TfidfEmbedder(CORPUS))
         agree = AnswerScorer(hub, QS, judge=FakeJudge()).evaluate(GOOD, QS[0])["confidence"]
@@ -160,7 +160,7 @@ class SessionApiTests(unittest.TestCase):
         r = self.c.post("/api/evaluate", json={"question_id": "db-acid", "answer": WEAK}).get_json()
         self.assertIn("next_review", r)
         self.assertEqual(self.c.get("/api/review/due").get_json()["count"], 0)  # due tomorrow, not today
-        import db as dbmod
+        from backend import db as dbmod
         # force the review to be due and confirm /api/next serves it first
         conn = dbmod.sqlite3.connect(os.path.join(self.tmp.name, "t.db"))
         conn.execute("UPDATE reviews SET due='2000-01-01'"); conn.commit(); conn.close()
@@ -186,7 +186,8 @@ class SessionApiTests(unittest.TestCase):
         self.assertEqual(len(self.c.get("/api/export.csv").get_data(as_text=True).splitlines()), 1)
 
     def test_old_database_is_migrated(self):
-        import sqlite3, db as dbmod
+        import sqlite3
+        from backend import db as dbmod
         path = os.path.join(self.tmp.name, "old.db")
         conn = sqlite3.connect(path)
         conn.execute("CREATE TABLE attempts (id INTEGER PRIMARY KEY AUTOINCREMENT, client_id TEXT NOT NULL, question_id TEXT NOT NULL,"

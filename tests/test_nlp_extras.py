@@ -5,13 +5,13 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_engine import CORPUS, FakeNli, GOOD, QS, create_app, make_scorer  # noqa: E402
 
-from engine import ModelHub  # noqa: E402
-from engine.backends import TfidfEmbedder  # noqa: E402
-from engine.delivery import MIN_WORDS, score_delivery  # noqa: E402
-from engine.keypoints import keypoints_for, split_sentences  # noqa: E402
-from engine.keywords import enrich_concepts, extract_keywords, mmr_rank, rake  # noqa: E402
-from engine.terms import highlight_terms  # noqa: E402
-from engine.zeroshot import ZeroShotLabeller  # noqa: E402
+from backend.engine import ModelHub  # noqa: E402
+from backend.engine.backends import TfidfEmbedder  # noqa: E402
+from backend.engine.delivery import MIN_WORDS, score_delivery  # noqa: E402
+from backend.engine.keypoints import keypoints_for, split_sentences  # noqa: E402
+from backend.engine.keywords import enrich_concepts, extract_keywords, mmr_rank, rake  # noqa: E402
+from backend.engine.terms import highlight_terms  # noqa: E402
+from backend.engine.zeroshot import ZeroShotLabeller  # noqa: E402
 
 CONFIDENT = ("A transaction is a unit of work that either fully completes or has no effect at all. The database guarantees this "
              "through atomicity, consistency, isolation and durability. For example, a bank transfer debits and credits together.")

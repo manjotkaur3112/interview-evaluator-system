@@ -17,9 +17,9 @@ from datetime import timedelta
 
 from flask import Response, jsonify, render_template, request
 
-from engine.pdfs import certificate_pdf, exam_report_pdf
-from engine.proctor import (EVENT_TYPES, effective, fast_answer, group_alerts, live_summary, now_utc, parse_ts,
-                            risk, similarity_alerts)
+from .engine.pdfs import certificate_pdf, exam_report_pdf
+from .engine.proctor import (EVENT_TYPES, effective, fast_answer, group_alerts, live_summary, now_utc, parse_ts,
+                             risk, similarity_alerts)
 
 CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # no 0/O/1/I confusion
 MAX_EVENTS = 300

@@ -4,8 +4,8 @@ import json, os, sys, tempfile, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_engine import GOOD, WEAK, FakeNli, create_app, make_scorer  # noqa: E402
 
-from engine.llm import parse_question_json  # noqa: E402
-from engine.qgen import draft_questions  # noqa: E402
+from backend.engine.llm import parse_question_json  # noqa: E402
+from backend.engine.qgen import draft_questions  # noqa: E402
 
 PW = "correct-horse-1"
 NOTES = """# Database indexing

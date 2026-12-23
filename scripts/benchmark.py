@@ -18,10 +18,10 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from engine import AnswerScorer, ModelHub, load_questions  # noqa: E402
-from engine.backends import TfidfEmbedder  # noqa: E402
+from backend.engine import AnswerScorer, ModelHub, load_questions  # noqa: E402
+from backend.engine.backends import TfidfEmbedder  # noqa: E402
 
-DEFAULT_CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "labeled_answers.csv")
+DEFAULT_CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend", "data", "labeled_answers.csv")
 
 
 def ranks(a):

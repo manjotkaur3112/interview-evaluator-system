@@ -4,7 +4,7 @@ import os, sys, tempfile, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_engine import FakeNli, create_app, make_scorer  # noqa: E402
 
-from engine.qgen import MAX_PAPER_QUESTIONS, draft_questions, parse_question_paper  # noqa: E402
+from backend.engine.qgen import MAX_PAPER_QUESTIONS, draft_questions, parse_question_paper  # noqa: E402
 
 LONG_Q = ("An organisation is developing an AI-based content platform. It wants to produce product descriptions from specifications, "
           "summarise customer conversations, and answer questions based on conversation history. During testing, some API requests exceed "

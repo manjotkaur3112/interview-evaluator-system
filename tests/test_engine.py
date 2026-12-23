@@ -4,10 +4,10 @@ import os, sys, tempfile, unittest
 os.environ["IAE_LAZY"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app import create_app  # noqa: E402
-from engine import AnswerScorer, ModelHub, load_questions  # noqa: E402
-from engine.backends import TfidfEmbedder  # noqa: E402
-from engine.llm import parse_judge_json  # noqa: E402
+from backend.app import create_app  # noqa: E402
+from backend.engine import AnswerScorer, ModelHub, load_questions  # noqa: E402
+from backend.engine.backends import TfidfEmbedder  # noqa: E402
+from backend.engine.llm import parse_judge_json  # noqa: E402
 
 QS = load_questions()
 CORPUS = [q["reference"] for q in QS] + [c["description"] for q in QS for c in q["concepts"]]
