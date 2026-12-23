@@ -5,11 +5,19 @@ WORKDIR /app
 
 ENV PYTHONUNBUFFERED=1
 ENV HF_HOME=/models
+ENV TOKENIZERS_PARALLELISM=false
 
 COPY backend/requirements.txt ./requirements.txt
 
-RUN pip install --no-cache-dir -r requirements.txt gunicorn \
-    && python -m spacy download en_core_web_sm
+# Install CPU-only PyTorch (no CUDA/NVIDIA packages)
+RUN pip install --no-cache-dir torch \
+    --index-url https://download.pytorch.org/whl/cpu
+
+# Install application dependencies
+RUN pip install --no-cache-dir -r requirements.txt gunicorn
+
+# Install spaCy English model
+RUN python -m spacy download en_core_web_sm
 
 COPY . .
 
